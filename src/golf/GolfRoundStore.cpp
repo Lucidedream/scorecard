@@ -6,14 +6,23 @@
 #include <Logging.h>
 #include <Memory.h>
 
+#include <cstdio>
 #include <cstring>
 
+#include "GolfIndexMigrate.h"
 #include "GolfJson.h"
 #include "GolfPaths.h"
 #include "GolfRoundDecode.h"
+#include "GolfRoundFile.h"
 #include "GolfRoundRepairLog.h"
+#include "RoundArchive.h"
 
 namespace {
+
+struct EditCleanupScratch {
+  GolfRound primary{};
+  GolfIndexMigrator index{};
+};
 
 bool stateStringsValid(const GolfRound& round) {
   if (round.courseName[0] == '\0' || memchr(round.courseName, '\0', sizeof(round.courseName)) == nullptr ||
@@ -40,10 +49,73 @@ bool GolfRoundStore::saveToFile() const {
     LOG_ERR("GOLF", "Failed to create /golf");
     return false;
   }
-  return PersistableStore<GolfRoundStore>::saveToFile();
+  if (!isEditing()) return PersistableStore<GolfRoundStore>::saveToFile();
+  std::lock_guard<std::mutex> lock(storeMutex);
+  JsonDocument doc;
+  toJson(doc);
+  return writeDocToFile(getEditFilePath(), doc);
+}
+
+bool GolfRoundStore::beginEdit(const char* filename, const GolfRound& source) {
+  if (!golfEditFilenameValid(filename) || isArchived() || isEditing()) {
+    LOG_ERR("GOLF", "Refused conflicting or invalid edit session");
+    return false;
+  }
+  round = source;
+  snprintf(editOf, sizeof(editOf), "%s", filename);
+  return saveToFile();
+}
+
+bool GolfRoundStore::loadEdit() {
+  if (isArchived()) {
+    LOG_ERR("GOLF", "Refused edit over committed archive marker");
+    return false;
+  }
+  std::lock_guard<std::mutex> lock(storeMutex);
+  JsonDocument doc;
+  if (!readDocFromFile(getEditFilePath(), doc) || !golfEditFilenameValid(doc["editOf"] | "") ||
+      !doc["archivedAs"].isNull()) {
+    LOG_ERR("GOLF", "Invalid edit session");
+    return false;
+  }
+  return fromJson(doc.as<JsonVariantConst>());
+}
+
+void GolfRoundStore::releaseEdit() {
+  std::lock_guard<std::mutex> lock(storeMutex);
+  editOf[0] = '\0';
+  round = {};
+  initializeGolfPlayerDefaults(round);
+  clearGolfArchiveMarker(archiveMarker);
+}
+
+bool GolfRoundStore::cleanupSavedEdit() {
+  if (!isEditing()) return false;
+  // Compare one archive at entry only. A second round cannot fit safely on the
+  // activity task stack, and is released before rendering or navigation.
+  auto scratch = makeUniqueNoThrow<EditCleanupScratch>();
+  if (!scratch) {
+    LOG_ERR("GOLF", "OOM: edit cleanup comparison");
+    return false;
+  }
+  // Recover an interrupted group drop before equal scores can release editOf.
+  if (!RoundArchive::recoverIndex(scratch->index)) return false;
+  char path[sizeof("/golf/rounds/") + GOLF_ROUND_FILENAME_BUFFER_SIZE];
+  snprintf(path, sizeof(path), "/golf/rounds/%s", editOf);
+  if (!loadGolfRoundFile(path, scratch->primary)) return false;
+  for (uint8_t slot = 0; slot < GolfRound::MAX_PLAYERS; ++slot) {
+    if (memcmp(&scratch->primary.players[slot].score, &round.players[slot].score, sizeof(GolfPlayerScore)) != 0)
+      return false;
+  }
+  if (!clear()) releaseEdit();
+  return true;
 }
 
 bool GolfRoundStore::loadFromFile() {
+  if (isEditing()) {
+    LOG_ERR("GOLF", "Refused live load over edit session");
+    return false;
+  }
   if (isArchived()) {
     LOG_ERR("GOLF", "Refused to load state over committed archive marker");
     return false;
@@ -53,10 +125,11 @@ bool GolfRoundStore::loadFromFile() {
 
 bool GolfRoundStore::clear() {
   std::lock_guard<std::mutex> lock(storeMutex);
-  if (Storage.exists(getFilePath()) && !Storage.remove(getFilePath())) {
-    LOG_ERR("GOLF", "Failed to clear %s", getFilePath());
+  if (Storage.exists(activeFilePath()) && !Storage.remove(activeFilePath())) {
+    LOG_ERR("GOLF", "Failed to clear %s", activeFilePath());
     return false;
   }
+  editOf[0] = '\0';
   round = {};
   initializeGolfPlayerDefaults(round);
   clearGolfArchiveMarker(archiveMarker);
@@ -64,6 +137,10 @@ bool GolfRoundStore::clear() {
 }
 
 bool GolfRoundStore::markArchivedAs(const char* filename) {
+  if (isEditing()) {
+    LOG_ERR("GOLF", "Refused to archive an edit session");
+    return false;
+  }
   if (!setGolfArchiveMarker(archiveMarker, filename)) {
     LOG_ERR("GOLF", "Invalid archived filename");
     return false;
@@ -79,6 +156,7 @@ void GolfRoundStore::toJson(JsonDocument& doc) const {
     return;
   }
 
+  if (isEditing()) doc["editOf"] = editOf;
   char date[GOLF_DATE_BUFFER_SIZE];
   doc["v"] = 6;
   if (golfFormatDate(round.dateYmd, date, sizeof(date))) {
@@ -98,6 +176,12 @@ void GolfRoundStore::toJson(JsonDocument& doc) const {
 }
 
 bool GolfRoundStore::fromJson(const JsonVariantConst doc) {
+  const char* loadedEdit = doc["editOf"] | "";
+  if ((!doc["editOf"].isNull() && !golfEditFilenameValid(loadedEdit)) ||
+      (loadedEdit[0] != '\0' && !doc["archivedAs"].isNull())) {
+    LOG_ERR("GOLF", "Rejected invalid editOf");
+    return false;
+  }
   GolfArchiveMarker loadedMarker{};
   // Keep the live commit authority even if a load raced the wrapper check.
   if (isArchived() && doc["archivedAs"].isNull()) {
@@ -136,6 +220,7 @@ bool GolfRoundStore::fromJson(const JsonVariantConst doc) {
     return false;
   }
   golfLogRoundRepairs(*loaded, validation);
+  snprintf(editOf, sizeof(editOf), "%s", loadedEdit);
   round = *loaded;
   archiveMarker = loadedMarker;
   return true;

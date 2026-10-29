@@ -3630,7 +3630,12 @@ Saving uses the same transactional order as `removePlayer` (§36):
    **Boot recovery** (`RoundArchive::recoverIndex`):
    - primary missing but `.old` present: rename `.old` back;
    - a stray `.new`: delete it;
-   - primary and `.old` both present: delete `.old` (the replace had published);
+   - primary and `.old` both present: the replace had published. **Complete the
+     interrupted edit before deleting `.old`.** If
+     `/golf-backup/rounds/<filename>.json` differs byte-wise from the primary, rotate it
+     into `edits/` and write and verify a backup of the primary, as in step 4. This keeps
+     a recovered edit restorable. Only a `.old` triggers this path; plain archival is
+     unaffected;
    - then the normal §21.3 rebuild restores any missing index group.
    History scans must ignore `.new`/`.old` files.
 4. **Rotate the backup.** The backup stays append-only; nothing is deleted:
@@ -3644,7 +3649,12 @@ Saving uses the same transactional order as `removePlayer` (§36):
 5. Re-append the file's index group, with stats recomputed for every enabled player:
    strokes, par, putts, In/Out, hazards, OB, fairways/fairwayHoles, GIR. It goes at the
    same position (rows stay in date order).
-6. Delete `/golf/edit.json`.
+6. Delete `/golf/edit.json`. The edit is **committed** once step 5 succeeds. If only
+   this cleanup fails, Save reports **success** (`CommittedCleanupPending`, as archival
+   does) and the deletion is retried later:
+   - on the next Home entry or boot, an `edit.json` whose scores equal its `editOf`
+     primary is deleted silently;
+   - one that differs is offered as Resume edit.
 
 **Failure** at any step leaves the round file as the source of truth, recoverable by the
 existing §21.3 index rebuild. The edit session is **not** deleted, so the owner can retry

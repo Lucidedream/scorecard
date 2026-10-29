@@ -13,6 +13,7 @@
 #include "CrossPointSettings.h"
 #include "GolfCsv.h"
 #include "GolfDirectoryScan.h"
+#include "GolfEditSession.h"
 #include "GolfIndexMigrate.h"
 #include "GolfJson.h"
 #include "GolfPaths.h"
@@ -41,6 +42,9 @@ struct ArchiveScratch {
   char filename[GOLF_ROUND_FILENAME_BUFFER_SIZE]{};
   char path[sizeof(ROUNDS_DIRECTORY) + GOLF_ROUND_FILENAME_BUFFER_SIZE + 1]{};
   char backupPath[sizeof(BACKUP_ROUNDS_DIRECTORY) + GOLF_ROUND_FILENAME_BUFFER_SIZE + 1]{};
+  char stagedPath[sizeof(ROUNDS_DIRECTORY) + GOLF_ROUND_FILENAME_BUFFER_SIZE + 5]{};
+  char oldPath[sizeof(ROUNDS_DIRECTORY) + GOLF_ROUND_FILENAME_BUFFER_SIZE + 5]{};
+  char rotationPath[sizeof(BACKUP_ROUNDS_DIRECTORY) + GOLF_ROUND_FILENAME_BUFFER_SIZE + 24]{};
 };
 
 struct RemoveScratch {
@@ -851,15 +855,215 @@ bool recoverAndDropIndexGroup(const char* filename, GolfIndexMigrator& migrator,
   return true;
 }
 
+// The buffer belongs to ArchiveScratch; byte reads keep the task frame bounded.
+int readIndexLine(HalFile& file, char* line, size_t capacity) {
+  size_t length = 0;
+  while (file.available() > 0) {
+    char value;
+    if (file.read(&value, 1) != 1) return -1;
+    if (value == '\n') break;
+    if (value == '\r') continue;
+    if (length + 1 >= capacity) return -1;
+    line[length++] = value;
+  }
+  line[length] = '\0';
+  return length != 0 ? 1 : 0;
+}
+
+bool editIndexPosition(const char* filename, ArchiveScratch& scratch, uint32_t& position) {
+  HalFile input;
+  if (!Storage.openFileForRead("GOLF", INDEX_PATH, input) ||
+      readIndexLine(input, scratch.csv, sizeof(scratch.csv)) != 1)
+    return false;
+  position = 0;
+  int read = 0;
+  while ((read = readIndexLine(input, scratch.csv, sizeof(scratch.csv))) == 1) {
+    if (!golfParseIndexRow(scratch.csv, scratch.indexRow)) return false;
+    if (strcmp(scratch.indexRow.file, filename) == 0) return true;
+    ++position;
+  }
+  return read == 0;
+}
+
+[[gnu::noinline]] IndexRewriteResult insertEditedIndexGroup(const char* filename, ArchiveScratch& scratch,
+                                                            const GolfIndexLiveState live, const uint32_t position) {
+  {
+    HalFile input;
+    if (!Storage.openFileForRead("GOLF", INDEX_PATH, input)) return {};
+    HalFile output = Storage.open(INDEX_NEW_PATH, O_WRONLY | O_CREAT | O_TRUNC);
+    if (!output || !writeText(output, GOLF_INDEX_HEADER) || readIndexLine(input, scratch.csv, sizeof(scratch.csv)) != 1)
+      return {};
+    uint32_t row = 0;
+    bool inserted = false;
+    int read = 0;
+    while (true) {
+      if (row == position) {
+        const auto group = golfWriteIndexGroupRows(scratch.round, filename, true, scratch.indexRow, scratch.csv,
+                                                   sizeof(scratch.csv), &migrateSink, &output);
+        if (!group.complete) return {};
+        inserted = true;
+      }
+      read = readIndexLine(input, scratch.csv, sizeof(scratch.csv));
+      if (read != 1) break;
+      if (!writeText(output, scratch.csv) || !writeText(output, "\r\n")) return {};
+      ++row;
+    }
+    if (read < 0 || !inserted || row != live.rows || !output.sync()) return {};
+  }
+  return commitStagedIndex(true, live.rows + golfEnabledPlayerCount(scratch.round), "edit", scratch.indexMigrator,
+                           filename, golfEnabledPlayerMask(scratch.round));
+}
+
+bool rotateBackupVersion(const char* filename, ArchiveScratch& scratch) {
+  constexpr char EDITS_DIRECTORY[] = "/golf-backup/rounds/edits";
+  if (!Storage.ensureDirectoryExists(EDITS_DIRECTORY)) return false;
+  snprintf(scratch.backupPath, sizeof(scratch.backupPath), "%s/%s", BACKUP_ROUNDS_DIRECTORY, filename);
+  if (Storage.exists(scratch.backupPath)) {
+    for (uint32_t suffix = 1;; ++suffix) {
+      const int length =
+          snprintf(scratch.rotationPath, sizeof(scratch.rotationPath), "%s/%.*s.%lu.json", EDITS_DIRECTORY,
+                   static_cast<int>(strlen(filename) - 5), filename, static_cast<unsigned long>(suffix));
+      if (length < 0 || static_cast<size_t>(length) >= sizeof(scratch.rotationPath)) return false;
+      if (!Storage.exists(scratch.rotationPath)) break;
+      if (suffix == UINT32_MAX) return false;
+    }
+    if (!Storage.rename(scratch.backupPath, scratch.rotationPath)) return false;
+  }
+  return true;
+}
+
+bool rotateEditedBackup(const char* filename, ArchiveScratch& scratch) {
+  return rotateBackupVersion(filename, scratch) &&
+         writeVerifiedRound(scratch.backupPath, scratch.round, "edited backup");
+}
+
+[[gnu::noinline]] bool recoverPublishedEditBackup(const char* filename, ArchiveScratch& scratch) {
+  snprintf(scratch.backupPath, sizeof(scratch.backupPath), "%s/%s", BACKUP_ROUNDS_DIRECTORY, filename);
+  bool equal = Storage.exists(scratch.backupPath);
+  if (equal) {
+    HalFile primary;
+    HalFile backup;
+    if (!Storage.openFileForRead("GOLF", scratch.path, primary) ||
+        !Storage.openFileForRead("GOLF", scratch.backupPath, backup))
+      return false;
+    while (primary.available() > 0 || backup.available() > 0) {
+      const int primaryBytes = primary.read(scratch.csv, 128);
+      const int backupBytes = backup.read(scratch.csv + 128, 128);
+      if (primaryBytes < 0 || backupBytes < 0 || (primaryBytes == 0 && primary.available() > 0) ||
+          (backupBytes == 0 && backup.available() > 0)) {
+        LOG_ERR("GOLF", "Interrupted edit backup comparison failed");
+        return false;
+      }
+      if (primaryBytes != backupBytes || memcmp(scratch.csv, scratch.csv + 128, primaryBytes) != 0) {
+        equal = false;
+        break;
+      }
+    }
+  }
+  if (equal) return true;
+  if (!loadGolfRoundFile(scratch.path, scratch.round) || !rotateBackupVersion(filename, scratch)) return false;
+  ArchiveDigest expected{};
+  {
+    HalFile primary;
+    if (!Storage.openFileForRead("GOLF", scratch.path, primary)) return false;
+    HalFile backup = Storage.open(scratch.backupPath, O_WRONLY | O_CREAT | O_TRUNC);
+    if (!backup) {
+      LOG_ERR("GOLF", "Interrupted edit backup open failed");
+      return false;
+    }
+    ArchiveWriter writer(backup);
+    while (primary.available() > 0) {
+      const int bytes = primary.read(scratch.csv, 128);
+      if (bytes <= 0 || !writer.write(scratch.csv, static_cast<size_t>(bytes))) {
+        LOG_ERR("GOLF", "Interrupted edit backup copy failed");
+        return false;
+      }
+    }
+    if (!backup.sync()) {
+      LOG_ERR("GOLF", "Interrupted edit backup sync failed");
+      return false;
+    }
+    expected = writer.digest();
+  }
+  return verifyCompletedRound(scratch.backupPath, expected);
+}
+
 }  // namespace
 
 bool RoundArchive::recoverIndex(GolfIndexMigrator& scratch) {
+  bool artifacts = false;
+  {
+    HalFile directory = Storage.open(ROUNDS_DIRECTORY);
+    char name[GOLF_ROUND_FILENAME_BUFFER_SIZE + 4]{};
+    for (HalFile entry = directory.openNextFile(); entry; entry = directory.openNextFile()) {
+      if (entry.isDirectory() || !entry.getName(name, sizeof(name)) || golfIsHiddenSidecarFilename(name)) continue;
+      const size_t length = strlen(name);
+      if (length > 9 && (strcmp(name + length - 9, ".json.new") == 0 || strcmp(name + length - 9, ".json.old") == 0))
+        artifacts = true;
+    }
+  }
+  if (!artifacts && Storage.exists(INDEX_PATH)) {
+    GolfIndexLiveState live{};
+    if (!recoverIndexState(scratch, live, nullptr)) return false;
+    if (!GOLF_ROUND_STORE.isEditing() || !live.present) return true;
+    if (!scratch.resetForGroupCount(GOLF_ROUND_STORE.editedFilename()) ||
+        runMigrator(INDEX_PATH, scratch, nullptr, nullptr) != IndexStreamStatus::Complete)
+      return false;
+    if (scratch.groupRows() != 0) return true;
+    // Power may fail after the group drop but before the primary stage exists.
+    artifacts = true;
+  }
+  // Recovery reuses archive scratch only when an interrupted edit or missing
+  // index requires a scan; ordinary History reads retain their caller's scratch.
+  auto recovery = makeUniqueNoThrow<ArchiveScratch>();
+  if (!recovery) {
+    LOG_ERR("GOLF", "OOM: edit recovery scratch");
+    return false;
+  }
+  if (artifacts) {
+    GolfIndexLiveState recovered{};
+    if (!recoverIndexState(recovery->indexMigrator, recovered, nullptr)) return false;
+    // Invalidate derived rows before removing the evidence that a rebuild is due.
+    if (Storage.exists(INDEX_PATH) && !quarantineIndex(INDEX_PATH, nullptr)) return false;
+    HalFile directory = Storage.open(ROUNDS_DIRECTORY);
+    for (HalFile entry = directory.openNextFile(); entry; entry = directory.openNextFile()) {
+      if (entry.isDirectory() || !entry.getName(recovery->rotationPath, sizeof(recovery->rotationPath))) continue;
+      const size_t length = strlen(recovery->rotationPath);
+      if (length <= 9 || golfIsHiddenSidecarFilename(recovery->rotationPath)) continue;
+      const bool old = strcmp(recovery->rotationPath + length - 9, ".json.old") == 0;
+      const bool staged = strcmp(recovery->rotationPath + length - 9, ".json.new") == 0;
+      if (!old && !staged) continue;
+      snprintf(recovery->stagedPath, sizeof(recovery->stagedPath), "%s/%s", ROUNDS_DIRECTORY, recovery->rotationPath);
+      recovery->rotationPath[length - 4] = '\0';
+      snprintf(recovery->path, sizeof(recovery->path), "%s/%s", ROUNDS_DIRECTORY, recovery->rotationPath);
+      entry.close();
+      if (old && !Storage.exists(recovery->path)) {
+        if (!Storage.rename(recovery->stagedPath, recovery->path)) {
+          LOG_ERR("GOLF", "Interrupted edit primary restore failed: %s", recovery->path);
+          return false;
+        }
+      } else {
+        if (old) {
+          snprintf(recovery->filename, sizeof(recovery->filename), "%s", recovery->rotationPath);
+          if (!recoverPublishedEditBackup(recovery->filename, *recovery)) return false;
+        }
+        if (!Storage.remove(recovery->stagedPath)) {
+          LOG_ERR("GOLF", "Interrupted edit artifact cleanup failed: %s", recovery->stagedPath);
+          return false;
+        }
+      }
+    }
+  }
   GolfIndexLiveState live{};
-  return recoverIndexState(scratch, live, nullptr);
+  return recoverIndexState(recovery->indexMigrator, live, recovery.get());
 }
 
 RoundArchiveResult RoundArchive::archive(const GolfRound& source, char* committedFilename) {
   if (committedFilename != nullptr) committedFilename[0] = '\0';
+  if (GOLF_ROUND_STORE.isEditing()) {
+    LOG_ERR("GOLF", "Refused to archive an edit session");
+    return RoundArchiveResult::FailedBeforeCommit;
+  }
   if (GOLF_ROUND_STORE.isArchived()) {
     if (committedFilename != nullptr) {
       snprintf(committedFilename, GOLF_ROUND_FILENAME_BUFFER_SIZE, "%s", GOLF_ROUND_STORE.archivedFilename());
@@ -1024,6 +1228,78 @@ bool RoundArchive::removePlayer(const char* filename, const uint8_t playerSlot) 
     LOG_ERR("GOLF", "remove-player committed with index artifact cleanup pending: %s", filename);
   }
   return true;
+}
+
+RoundArchiveResult RoundArchive::replace(const char* filename, const GolfRound& editedRound) {
+  if (!golfEditFilenameValid(filename)) {
+    LOG_ERR("GOLF", "Rejected invalid edit filename");
+    return RoundArchiveResult::FailedBeforeCommit;
+  }
+  auto scratch = makeUniqueNoThrow<ArchiveScratch>();
+  if (!scratch) {
+    LOG_ERR("GOLF", "OOM: edit archive scratch");
+    return RoundArchiveResult::FailedBeforeCommit;
+  }
+  if (!recoverIndex(scratch->indexMigrator)) return RoundArchiveResult::FailedBeforeCommit;
+  GolfIndexLiveState live{};
+  if (!recoverIndexState(scratch->indexMigrator, live, scratch.get()) ||
+      !migrateIndexToV5IfNeeded(live, scratch->indexMigrator))
+    return RoundArchiveResult::FailedBeforeCommit;
+  snprintf(scratch->path, sizeof(scratch->path), "%s/%s", ROUNDS_DIRECTORY, filename);
+  if (!loadGolfRoundFile(scratch->path, scratch->round)) return RoundArchiveResult::FailedBeforeCommit;
+  // Only score payloads may change. Metadata and disabled slots stay as loaded.
+  for (uint8_t slot = 0; slot < GolfRound::MAX_PLAYERS; ++slot) {
+    if (golfPlayerIsEnabled(scratch->round.players[slot]))
+      scratch->round.players[slot].score = editedRound.players[slot].score;
+  }
+  scratch->validation = validateGolfRound(scratch->round);
+  if (!scratch->validation.valid || !archiveStringsValid(scratch->round)) {
+    LOG_ERR("GOLF", "Rejected invalid edited round");
+    return RoundArchiveResult::FailedBeforeCommit;
+  }
+  uint32_t position = 0;
+  if (!editIndexPosition(filename, *scratch, position)) {
+    LOG_ERR("GOLF", "Edit index position read failed");
+    return RoundArchiveResult::FailedBeforeCommit;
+  }
+  snprintf(scratch->stagedPath, sizeof(scratch->stagedPath), "%s.new", scratch->path);
+  snprintf(scratch->oldPath, sizeof(scratch->oldPath), "%s.old", scratch->path);
+  IndexRewriteResult rewrite{};
+  if (!recoverAndDropIndexGroup(filename, scratch->indexMigrator, live, rewrite))
+    return RoundArchiveResult::FailedBeforeCommit;
+  bool complete = false;
+  ScopedCleanup rollback{[&] {
+    if (complete) return;
+    LOG_ERR("GOLF", "Edit save failed; retaining session for retry: %s", filename);
+    if (Storage.exists(scratch->oldPath)) {
+      if (Storage.exists(scratch->path)) Storage.remove(scratch->path);
+      if (!Storage.rename(scratch->oldPath, scratch->path)) LOG_ERR("GOLF", "Edit primary rollback pending");
+    }
+    if (Storage.exists(scratch->stagedPath)) Storage.remove(scratch->stagedPath);
+    // Rows may already have been republished; the primary remains authoritative.
+    if (Storage.exists(INDEX_NEW_PATH) && !Storage.remove(INDEX_NEW_PATH))
+      LOG_ERR("GOLF", "Edit index stage cleanup pending");
+    if (Storage.exists(INDEX_BAK_PATH) && !Storage.remove(INDEX_BAK_PATH))
+      LOG_ERR("GOLF", "Edit index backup cleanup pending");
+    if (Storage.exists(INDEX_PATH)) quarantineIndex(INDEX_PATH, nullptr);
+  }};
+  if (!writeVerifiedRound(scratch->stagedPath, scratch->round, "edited primary") ||
+      !Storage.rename(scratch->path, scratch->oldPath) || !Storage.rename(scratch->stagedPath, scratch->path) ||
+      !rotateEditedBackup(filename, *scratch))
+    return RoundArchiveResult::FailedBeforeCommit;
+  const auto inserted = insertEditedIndexGroup(filename, *scratch, live, position);
+  if (!inserted.committed()) return RoundArchiveResult::FailedBeforeCommit;
+  complete = true;
+  if (!Storage.remove(scratch->oldPath)) {
+    LOG_ERR("GOLF", "Edit committed with primary cleanup pending");
+    return RoundArchiveResult::CommittedCleanupPending;
+  }
+  if (Storage.exists(GolfRoundStore::getEditFilePath()) && !Storage.remove(GolfRoundStore::getEditFilePath())) {
+    LOG_ERR("GOLF", "Edit committed with session cleanup pending");
+    return RoundArchiveResult::CommittedCleanupPending;
+  }
+  return inserted.status == IndexRewriteStatus::CommittedCleanupPending ? RoundArchiveResult::CommittedCleanupPending
+                                                                        : RoundArchiveResult::Complete;
 }
 
 #endif

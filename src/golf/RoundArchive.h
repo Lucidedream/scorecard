@@ -31,5 +31,6 @@ class RoundArchive {
   // in the round file and shrinks its index group to N-1 rows through the same
   // transactional order as an edit. Routes to remove() when the slot is the
   // round's last enabled player (CONTRACTS-V2 §36).
+  static RoundArchiveResult replace(const char* filename, const GolfRound& editedRound);
   static bool removePlayer(const char* filename, uint8_t playerSlot);
 };

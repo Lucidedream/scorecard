@@ -3,6 +3,7 @@
 #include <PersistableStore.h>
 
 #include "GolfArchiveMarker.h"
+#include "GolfEditSession.h"
 #include "GolfRound.h"
 
 class GolfRoundStore : public PersistableStore<GolfRoundStore> {
@@ -12,6 +13,15 @@ class GolfRoundStore : public PersistableStore<GolfRoundStore> {
 
  public:
   static const char* getFilePath() { return "/golf/state.json"; }
+
+  static const char* getEditFilePath() { return "/golf/edit.json"; }
+  const char* activeFilePath() const { return isEditing() ? getEditFilePath() : getFilePath(); }
+  bool isEditing() const { return editOf[0] != '\0'; }
+  const char* editedFilename() const { return editOf; }
+  bool beginEdit(const char* filename, const GolfRound& source);
+  bool loadEdit();
+  bool cleanupSavedEdit();
+  void releaseEdit();
 
   GolfRound& getRound() { return round; }
   const GolfRound& getRound() const { return round; }
@@ -32,6 +42,7 @@ class GolfRoundStore : public PersistableStore<GolfRoundStore> {
   bool fromJson(JsonVariantConst doc);
 
  private:
+  char editOf[GOLF_ROUND_FILENAME_BUFFER_SIZE]{};
   GolfRound round{};
   GolfArchiveMarker archiveMarker{};
 };
