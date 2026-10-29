@@ -9,6 +9,9 @@
 #include <HalFrontlight.h>
 #include <HalGPIO.h>
 #include <HalPowerManager.h>
+#if GOLF_SLEEP_LOG
+#include <HalSleepLog.h>
+#endif
 #include <HalStorage.h>
 #include <HalSystem.h>
 #include <HalTiltSensor.h>
@@ -307,6 +310,9 @@ void enterDeepSleep(bool fromTimeout = false) {
 
   halTiltSensor.deepSleep();
   display.deepSleep();
+#if GOLF_SLEEP_LOG
+  HalSleepLog::sleep(fromTimeout);
+#endif
   Storage.prepareForDeepSleep();
   LOG_DBG("MAIN", "Entering deep sleep");
 
@@ -422,6 +428,9 @@ void setup() {
     return;
   }
 
+#if GOLF_SLEEP_LOG
+  HalSleepLog::wake();
+#endif
   HalSystem::checkPanic();
 
   APP_STATE.loadFromFile();

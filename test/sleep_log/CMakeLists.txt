@@ -1,0 +1,3 @@
+add_executable(sleep_log_tests SleepLogTest.cpp)
+target_link_libraries(sleep_log_tests PRIVATE GTest::gtest_main crosspoint_test_common)
+gtest_discover_tests(sleep_log_tests)
