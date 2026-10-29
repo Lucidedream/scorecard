@@ -3624,41 +3624,45 @@ Saving uses the same transactional order as `removePlayer` (§36):
    - write and verify `<stem>.json.new`;
    - rename the primary to `<stem>.json.old`;
    - rename `.new` to the primary;
-   - delete `.old` only after step 5 succeeds.
-   On any failure, restore `.old` to the primary and delete `.new`. The filename, sequence
-   number and every non-editable field stay byte-for-byte as loaded.
+   - delete `.old` only after steps 4 and 5 succeed.
+   On any failure before the index commit (step 4), restore `.old` to the primary and
+   delete `.new`. The filename, sequence number and every non-editable field stay
+   byte-for-byte as loaded.
    **Boot recovery** (`RoundArchive::recoverIndex`):
    - primary missing but `.old` present: rename `.old` back;
    - a stray `.new`: delete it;
    - primary and `.old` both present: the replace had published. **Complete the
      interrupted edit before deleting `.old`.** If
      `/golf-backup/rounds/<filename>.json` differs byte-wise from the primary, rotate it
-     into `edits/` and write and verify a backup of the primary, as in step 4. This keeps
+     into `edits/` and write and verify a backup of the primary, as in step 5. This keeps
      a recovered edit restorable. Only a `.old` triggers this path; plain archival is
      unaffected;
    - then the normal §21.3 rebuild restores any missing index group.
    History scans must ignore `.new`/`.old` files.
-4. **Rotate the backup.** The backup stays append-only; nothing is deleted:
+4. Re-append the file's index group, with stats recomputed for every enabled player:
+   strokes, par, putts, In/Out, hazards, OB, fairways/fairwayHoles, GIR. It goes at the
+   same position (rows stay in date order). The edit is **committed** once this succeeds.
+5. **Rotate the backup after commit.** The backup stays append-only; nothing is deleted:
    - move `/golf-backup/rounds/<filename>.json` to
      `/golf-backup/rounds/edits/<stem>.<n>.json`, where *n* is the next free integer
      from 1 and `edits/` is created if needed;
    - write the edited round as the new `/golf-backup/rounds/<filename>.json` and verify
      it.
    §27.1's restore copies only `rounds/*.json`, so a restore brings back the latest edit,
-   and `edits/` keeps every earlier version.
-5. Re-append the file's index group, with stats recomputed for every enabled player:
-   strokes, par, putts, In/Out, hazards, OB, fairways/fairwayHoles, GIR. It goes at the
-   same position (rows stay in date order).
-6. Delete `/golf/edit.json`. The edit is **committed** once step 5 succeeds. If only
-   this cleanup fails, Save reports **success** (`CommittedCleanupPending`, as archival
-   does) and the deletion is retried later:
+   and `edits/` keeps every earlier version. If rotation fails, return
+   `CommittedCleanupPending` and retain `.old` so boot recovery completes the backup.
+6. Delete `/golf/edit.json`. If only this cleanup fails, Save reports **success**
+   (`CommittedCleanupPending`, as archival does) and the deletion is retried later:
    - on the next Home entry or boot, an `edit.json` whose scores equal its `editOf`
      primary is deleted silently;
    - one that differs is offered as Resume edit.
 
-**Failure** at any step leaves the round file as the source of truth, recoverable by the
-existing §21.3 index rebuild. The edit session is **not** deleted, so the owner can retry
-Save. Any error shows `tr(STR_GOLF_EDIT_SAVE_ERROR)`.
+**Failure before commit** leaves the round file as the source of truth, recoverable by
+the existing §21.3 index rebuild. The primary and backup remain unchanged, and the edit
+session is **not** deleted, so the owner can retry Save. Such an error shows
+`tr(STR_GOLF_EDIT_SAVE_ERROR)`. After commit, backup or cleanup failures report success
+with `CommittedCleanupPending`; recovery completes them without asking the owner to
+save again.
 
 **Memory:** reuse the existing `ArchiveScratch` pattern (`makeUniqueNoThrow`, freed after
 Save). The edit store lives in the same RAM slot the live round uses; only one session

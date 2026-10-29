@@ -1284,12 +1284,15 @@ RoundArchiveResult RoundArchive::replace(const char* filename, const GolfRound& 
     if (Storage.exists(INDEX_PATH)) quarantineIndex(INDEX_PATH, nullptr);
   }};
   if (!writeVerifiedRound(scratch->stagedPath, scratch->round, "edited primary") ||
-      !Storage.rename(scratch->path, scratch->oldPath) || !Storage.rename(scratch->stagedPath, scratch->path) ||
-      !rotateEditedBackup(filename, *scratch))
+      !Storage.rename(scratch->path, scratch->oldPath) || !Storage.rename(scratch->stagedPath, scratch->path))
     return RoundArchiveResult::FailedBeforeCommit;
   const auto inserted = insertEditedIndexGroup(filename, *scratch, live, position);
   if (!inserted.committed()) return RoundArchiveResult::FailedBeforeCommit;
   complete = true;
+  if (!rotateEditedBackup(filename, *scratch)) {
+    LOG_ERR("GOLF", "Edit committed with backup rotation pending");
+    return RoundArchiveResult::CommittedCleanupPending;
+  }
   if (!Storage.remove(scratch->oldPath)) {
     LOG_ERR("GOLF", "Edit committed with primary cleanup pending");
     return RoundArchiveResult::CommittedCleanupPending;

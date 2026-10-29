@@ -195,14 +195,12 @@ TEST_F(GolfEditTest, InvalidEditDocumentCannotOverwriteTheSession) {
 
 TEST_F(GolfEditTest, SaveFailureAfterIndexDropRetainsPrimaryAndSessionAndIsRebuildable) {
   const auto before = read(primary());
-  const std::array<std::array<const char*, 3>, 8> faults{{{{"open", ".json.new", ""}},
+  const std::array<std::array<const char*, 3>, 6> faults{{{{"open", ".json.new", ""}},
                                                           {{"write", ".json.new", ""}},
                                                           {{"sync", ".json.new", ""}},
                                                           {{"read", ".json.new", ""}},
                                                           {{"rename", ".json", ".json.old"}},
-                                                          {{"rename", ".json.new", ".json"}},
-                                                          {{"mkdir", "/edits", ""}},
-                                                          {{"rename", "/golf-backup/rounds/round-", "/edits/"}}}};
+                                                          {{"rename", ".json.new", ".json"}}}};
   for (const auto& fault : faults) {
     faultOp = fault[0];
     faultPath = fault[1];
@@ -213,6 +211,8 @@ TEST_F(GolfEditTest, SaveFailureAfterIndexDropRetainsPrimaryAndSessionAndIsRebui
         << faultOp << " " << faultPath;
     golfStorageFault = nullptr;
     EXPECT_EQ(read(primary()), before);
+    EXPECT_EQ(read(backup()), before);
+    EXPECT_FALSE(Storage.exists("/golf-backup/rounds/edits"));
     EXPECT_TRUE(Storage.exists(GolfRoundStore::getEditFilePath()));
     recover();
   }
@@ -228,10 +228,6 @@ TEST_F(GolfEditTest, LaterSaveFailuresAlsoRollBackAndPermitRetry) {
     int occurrence;
   };
   const Fault faults[] = {
-      {"open", "/golf-backup/rounds/round-", "", 1},
-      {"write", "/golf-backup/rounds/round-", "", 1},
-      {"sync", "/golf-backup/rounds/round-", "", 1},
-      {"read", "/golf-backup/rounds/round-", "", 1},
       {"sync", "index.csv.new", "", 2},
       {"rename", "index.csv", "index.csv.bak", 2},
       {"rename", "index.csv.new", "index.csv", 2},
@@ -247,11 +243,57 @@ TEST_F(GolfEditTest, LaterSaveFailuresAlsoRollBackAndPermitRetry) {
         << fault.op << " " << fault.path;
     golfStorageFault = nullptr;
     EXPECT_EQ(read(primary()), before);
+    EXPECT_EQ(read(backup()), before);
+    EXPECT_FALSE(Storage.exists("/golf-backup/rounds/edits"));
     EXPECT_TRUE(Storage.exists(GolfRoundStore::getEditFilePath()));
     recover();
   }
   ASSERT_EQ(RoundArchive::replace(names[1].data(), edited), RoundArchiveResult::Complete);
   recover();
+}
+
+TEST_F(GolfEditTest, BackupRotationFailuresAfterCommitAreCompletedByRecovery) {
+  const std::array<std::array<const char*, 3>, 6> faults{{
+      {{"mkdir", "/edits", ""}},
+      {{"rename", "/golf-backup/rounds/round-", "/edits/"}},
+      {{"open", "/golf-backup/rounds/round-", ""}},
+      {{"write", "/golf-backup/rounds/round-", ""}},
+      {{"sync", "/golf-backup/rounds/round-", ""}},
+      {{"read", "/golf-backup/rounds/round-", ""}},
+  }};
+  for (const auto& fault : faults) {
+    const auto before = read(backup());
+    edited.players[0].score.in100[0]++;
+    if (GOLF_ROUND_STORE.isEditing()) {
+      GOLF_ROUND_STORE.setRound(edited);
+      ASSERT_TRUE(GOLF_ROUND_STORE.saveToFile());
+    } else {
+      ASSERT_TRUE(GOLF_ROUND_STORE.beginEdit(names[1].data(), edited));
+    }
+    faultOp = fault[0];
+    faultPath = fault[1];
+    faultTo = fault[2];
+    faultOccurrence = 1;
+    golfStorageFault = injectFault;
+    EXPECT_EQ(RoundArchive::replace(names[1].data(), edited), RoundArchiveResult::CommittedCleanupPending)
+        << faultOp << " " << faultPath;
+    golfStorageFault = nullptr;
+    EXPECT_NE(read(primary()), before);
+    EXPECT_EQ(read(primary() + ".old"), before);
+    EXPECT_TRUE(Storage.exists(GolfRoundStore::getEditFilePath()));
+    recover();
+    EXPECT_EQ(read(backup()), read(primary()));
+    EXPECT_FALSE(Storage.exists((primary() + ".old").c_str()));
+    bool originalRetained = false;
+    for (const auto& entry : std::filesystem::directory_iterator(golfTestStorageRoot / "golf-backup/rounds/edits")) {
+      std::ifstream file(entry.path());
+      const std::string contents{std::istreambuf_iterator<char>(file), {}};
+      originalRetained |= contents == before;
+    }
+    EXPECT_TRUE(originalRetained);
+    EXPECT_TRUE(GOLF_ROUND_STORE.cleanupSavedEdit());
+    EXPECT_FALSE(Storage.exists(GolfRoundStore::getEditFilePath()));
+  }
 }
 
 TEST_F(GolfEditTest, FinalSessionCleanupFailureReportsCommittedAndHomeCleansItSilently) {
