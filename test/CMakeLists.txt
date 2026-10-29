@@ -84,3 +84,5 @@ add_subdirectory(golf_nine_picker)
 add_subdirectory(golf_catalog_check)
 
 add_subdirectory(golf_catalog)
+
+add_subdirectory(golf_archive)

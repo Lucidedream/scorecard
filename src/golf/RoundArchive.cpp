@@ -656,6 +656,18 @@ bool writeFairways(ArchiveWriter& file, const GolfPlayerScore& score, const uint
   return writeText(file, "]");
 }
 
+bool writeFairwaysAnswered(ArchiveWriter& file, const GolfPlayerScore& score, const uint8_t holeCount,
+                           const bool writeZeros) {
+  if (!writeText(file, "[")) return false;
+  for (uint8_t hole = 0; hole < holeCount; ++hole) {
+    const unsigned value = writeZeros ? 0U : (golfFairwayState(score, hole) != GolfFairwayState::None ? 1U : 0U);
+    char number[4];
+    snprintf(number, sizeof(number), hole == 0 ? "%u" : ",%u", value);
+    if (!writeText(file, number)) return false;
+  }
+  return writeText(file, "]");
+}
+
 bool writeBunkers(ArchiveWriter& file, const GolfPlayerScore& score, const uint8_t holeCount, const bool writeZeros) {
   if (!writeText(file, "[")) return false;
   for (uint8_t hole = 0; hole < holeCount; ++hole) {
@@ -677,7 +689,8 @@ bool writePlayer(ArchiveWriter& file, const GolfPlayer& player, const uint8_t ho
          writeArray(file, player.score.putts, holeCount, disabled) && writeText(file, ",\"in100\":") &&
          writeArray(file, player.score.in100, holeCount, disabled) && writeText(file, ",\"out100\":") &&
          writeArray(file, player.score.out100, holeCount, disabled) && writeText(file, ",\"fairways\":") &&
-         writeFairways(file, player.score, holeCount, disabled) && writeText(file, ",\"bunkers\":") &&
+         writeFairways(file, player.score, holeCount, disabled) && writeText(file, ",\"fairwaysAnswered\":") &&
+         writeFairwaysAnswered(file, player.score, holeCount, disabled) && writeText(file, ",\"bunkers\":") &&
          writeBunkers(file, player.score, holeCount, disabled) && writeText(file, ",\"penalties\":") &&
          writePenalties(file, player.score, holeCount, disabled) && writeText(file, "}");
 }
