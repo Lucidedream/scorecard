@@ -3566,3 +3566,104 @@ footer**. Back is the host's left-edge swipe. The centred question, the big coun
 * Pure geometry (dot rects, hit rects, button rect) is `constexpr` in `GolfUiLayout.h` and
   host-tested. The tests cover the hit rects touching halfway with no gap or overlap,
   every dot index, and the button below the dots inside the body at 480 × 800.
+
+## 48. Edit a past round from History (v8)
+
+*Owner request and decisions, 2026-10-29.* History → a player → Rounds → a round's menu
+(`GolfHistoryRoundMenuActivity`) gains **Edit round**. It edits **hole scores and marks
+only**, for every enabled player of that round: In 100, Out 100, putts, hazard/OB marks,
+the fairway state (§46.1) and the greenside bunker (§33). Course, date, tees, nines, hole
+count and player names are fixed.
+
+### 48.1 Entry and the one-session rule
+
+* **Edit round** is a row in the round menu, placed after Hole by hole.
+* **One session at a time:**
+  - If a live round exists (`golfReadHomeEntry().showResume`, i.e. `/golf/state.json`
+    resumable), the row opens a message, `tr(STR_GOLF_EDIT_BLOCKED)` ("Finish or abandon
+    the round in progress first."), with Back.
+  - If an edit session already exists, the row resumes that session when it is for the
+    same file; otherwise it shows `tr(STR_GOLF_EDIT_PENDING)` ("Save or discard the
+    other edit first.").
+
+### 48.2 The edit session
+
+* Opening loads the archived round file into a **separate** edit store,
+  `/golf/edit.json`. It is persisted exactly like `state.json` (the same JSON, plus
+  `"editOf": "<round filename>"`) and never touches `state.json`.
+* Scoring runs on the edit store **in Edit mode**:
+  - The header reads `tr(STR_GOLF_EDITING_FORMAT)` → `Editing · <date>`.
+  - Hole navigation, player switching, the counters, the Mark sheet, the FW chip and the
+    §46.3 prompt all behave as in play.
+  - Seeding and every mutation rule are unchanged.
+  - The round is never "archived" during editing, so `rejectArchivedMutation()` does not
+    fire.
+* The scoring screen reads and writes through whichever store is active, so live play and
+  editing share one code path. **Do not duplicate the scoring screen.** Pass the store
+  (or a small `GolfRoundSession` interface) in, and keep live play behaviourally
+  identical.
+* **Round menu in Edit mode:** View card, Hole map, **Save changes**, **Discard
+  changes**, Tips. Finish, Abandon and Send are hidden.
+  - **Discard** asks for confirmation (`ConfirmationActivity`), then deletes
+    `/golf/edit.json` and returns to the History round menu. The archive is untouched.
+  - **Save** asks for confirmation, then runs 48.3, then returns to the History round
+    menu, whose figures now reflect the edit.
+* **Reboot or Home mid-edit:** `edit.json` persists. On the main menu, the Resume slot
+  becomes **Resume edit** (`tr(STR_GOLF_RESUME_EDIT)`) and New round is hidden until the
+  edit is saved or discarded. Resuming reopens Scoring in Edit mode at the saved hole and
+  player.
+
+### 48.3 Saving: `RoundArchive::replace(filename, editedRound)`
+
+Saving uses the same transactional order as `removePlayer` (§36):
+
+1. Recover the live index and validate the filename.
+2. Drop the file's index group.
+3. **Replace the primary without ever losing it** (`writeVerifiedRound` truncates in place
+   and deletes on failure, so it must not touch the live primary here):
+   - write and verify `<stem>.json.new`;
+   - rename the primary to `<stem>.json.old`;
+   - rename `.new` to the primary;
+   - delete `.old` only after step 5 succeeds.
+   On any failure, restore `.old` to the primary and delete `.new`. The filename, sequence
+   number and every non-editable field stay byte-for-byte as loaded.
+   **Boot recovery** (`RoundArchive::recoverIndex`):
+   - primary missing but `.old` present: rename `.old` back;
+   - a stray `.new`: delete it;
+   - primary and `.old` both present: delete `.old` (the replace had published);
+   - then the normal §21.3 rebuild restores any missing index group.
+   History scans must ignore `.new`/`.old` files.
+4. **Rotate the backup.** The backup stays append-only; nothing is deleted:
+   - move `/golf-backup/rounds/<filename>.json` to
+     `/golf-backup/rounds/edits/<stem>.<n>.json`, where *n* is the next free integer
+     from 1 and `edits/` is created if needed;
+   - write the edited round as the new `/golf-backup/rounds/<filename>.json` and verify
+     it.
+   §27.1's restore copies only `rounds/*.json`, so a restore brings back the latest edit,
+   and `edits/` keeps every earlier version.
+5. Re-append the file's index group, with stats recomputed for every enabled player:
+   strokes, par, putts, In/Out, hazards, OB, fairways/fairwayHoles, GIR. It goes at the
+   same position (rows stay in date order).
+6. Delete `/golf/edit.json`.
+
+**Failure** at any step leaves the round file as the source of truth, recoverable by the
+existing §21.3 index rebuild. The edit session is **not** deleted, so the owner can retry
+Save. Any error shows `tr(STR_GOLF_EDIT_SAVE_ERROR)`.
+
+**Memory:** reuse the existing `ArchiveScratch` pattern (`makeUniqueNoThrow`, freed after
+Save). The edit store lives in the same RAM slot the live round uses; only one session
+exists at a time (48.1).
+
+### 48.4 Tests
+
+Host tests, synthetic only:
+* `replace()` round trip: index rows recomputed, row order kept, non-editable fields
+  byte-identical, backup rotated to `edits/<stem>.1.json` and then `.2.json`;
+* failure after the index drop leaves a rebuildable state and keeps `edit.json`;
+* `edit.json` load and resume, including `editOf`;
+* Edit-mode round-menu rows;
+* the one-session rules (live round blocks; another file's edit blocks; the same file
+  resumes);
+* Home showing Resume edit.
+
+Every existing live-play test must still pass, unchanged.
