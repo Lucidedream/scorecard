@@ -1,5 +1,5 @@
-#include <PersistableStore.h>
 #include <HalStorage.h>
+#include <PersistableStore.h>
 
 bool PersistableStoreBase::writeDocToFile(const char* path, const JsonDocument& doc) {
   if (doc.overflowed() || golfStorageFails("persist", path)) return false;

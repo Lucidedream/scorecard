@@ -136,7 +136,7 @@ void GolfScoringActivity::onEnter() {
   touchStartValid = false;
   finishPromptShown = false;
   archiveFailed = false;
-  if (GOLF_ROUND_STORE.isArchived()) {
+  if (session.isArchived()) {
     LOG_ERR("GOLF", "Committed archive cannot re-enter scoring");
     openGolfHome(activityManager, renderer, mappedInput);
     return;
@@ -146,7 +146,7 @@ void GolfScoringActivity::onEnter() {
   bool hasEnabledPlayer = true;
   {
     RenderLock lock(*this);
-    GolfRound& round = GOLF_ROUND_STORE.getRound();
+    GolfRound& round = session.getRound();
     const uint8_t firstPlayer = golfFirstEnabledPlayer(round);
     if (firstPlayer == GolfRound::NO_PLAYER) {
       hasEnabledPlayer = false;
@@ -166,7 +166,7 @@ void GolfScoringActivity::onEnter() {
 void GolfScoringActivity::onExit() { Activity::onExit(); }
 
 bool GolfScoringActivity::rejectArchivedMutation() {
-  if (!GOLF_ROUND_STORE.isArchived()) return false;
+  if (!session.isArchived()) return false;
   LOG_ERR("GOLF", "Rejected mutation of committed archive");
   {
     RenderLock lock(*this);
@@ -195,7 +195,7 @@ void GolfScoringActivity::resetTurnState() {
   pickerOpen = false;
   pickerRow = 0;
   pickerHoleFull = false;
-  nineStripPage = static_cast<uint8_t>(GOLF_ROUND_STORE.getRound().currentHole / golfui::HOLE_STRIP_PAGE_SIZE);
+  nineStripPage = static_cast<uint8_t>(session.getRound().currentHole / golfui::HOLE_STRIP_PAGE_SIZE);
   lastRepeatAt = 0;
 }
 
@@ -208,7 +208,7 @@ void GolfScoringActivity::markDirtyForIdle() {
 }
 
 bool GolfScoringActivity::ensureHoleSeeded() {
-  GolfRound& round = GOLF_ROUND_STORE.getRound();
+  GolfRound& round = session.getRound();
   GolfPlayerScore& score = round.players[round.currentPlayer].score;
   return seedGolfHoleAtPar(score, round.currentHole, round.par[round.currentHole]);
 }
@@ -221,7 +221,7 @@ bool GolfScoringActivity::markSheetOpensOnFocusedField() const {
 
 bool GolfScoringActivity::fairwayRowAvailable() const {
   if (focusedField != GolfField::Out100) return false;
-  const GolfRound& round = GOLF_ROUND_STORE.getRound();
+  const GolfRound& round = session.getRound();
   if (!golfHasPar(round)) return true;
   const uint8_t par = round.par[round.currentHole];
   return par == 4 || par == 5;
@@ -244,7 +244,7 @@ void GolfScoringActivity::mutateCounter(const bool increment) {
   GolfMutationResult result{};
   {
     RenderLock lock(*this);
-    GolfRound& round = GOLF_ROUND_STORE.getRound();
+    GolfRound& round = session.getRound();
     GolfPlayerScore& score = round.players[round.currentPlayer].score;
     const bool seeded = ensureHoleSeeded();
     result = increment ? incrementGolfCounter(score, round.currentHole, focusedField)
@@ -266,7 +266,7 @@ void GolfScoringActivity::removeOrDecrement() {
   bool seeded = false;
   {
     RenderLock lock(*this);
-    GolfRound& round = GOLF_ROUND_STORE.getRound();
+    GolfRound& round = session.getRound();
     GolfPlayerScore& score = round.players[round.currentPlayer].score;
     seeded = ensureHoleSeeded();
     status = golfRemoveLatestPenalty(score, round.currentHole, focusedField);
@@ -316,7 +316,7 @@ void GolfScoringActivity::openPenaltyPicker() {
 }
 
 void GolfScoringActivity::jumpToHole(const uint8_t hole) {
-  const auto& round = GOLF_ROUND_STORE.getRound();
+  const auto& round = session.getRound();
   if (hole >= round.holeCount || hole == round.currentHole) return;
   requestHoleChange(hole, round.currentPlayer);
 }
@@ -326,7 +326,7 @@ bool GolfScoringActivity::requestHoleChange(const uint8_t hole, const uint8_t pl
   bool prompt = false;
   {
     RenderLock lock(*this);
-    auto& round = GOLF_ROUND_STORE.getRound();
+    auto& round = session.getRound();
     pendingHole = hole;
     pendingPlayer = player;
     if (hole != round.currentHole && !finishAfterChange) {
@@ -351,7 +351,7 @@ void GolfScoringActivity::completeHoleChange() {
   bool changedHole;
   {
     RenderLock lock(*this);
-    auto& round = GOLF_ROUND_STORE.getRound();
+    auto& round = session.getRound();
     changedHole = round.currentHole != pendingHole;
     round.currentHole = pendingHole;
     round.currentPlayer = pendingPlayer;
@@ -419,7 +419,7 @@ void GolfScoringActivity::handlePickerInput() {
   if (!input.hasTap()) return;
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto chrome = golfui::chromeLayout(renderer, mappedInput, 0, {}, true);
-  const GolfRound& round = GOLF_ROUND_STORE.getRound();
+  const GolfRound& round = session.getRound();
   const GolfPlayerScore& score = round.players[round.currentPlayer].score;
   const auto layout =
       golfui::makeScoringLayout(chrome.safe, metrics.topPadding, static_cast<uint8_t>(focusedField),
@@ -465,7 +465,7 @@ void GolfScoringActivity::applyPenaltyPick() {
   bool seeded = false;
   {
     RenderLock lock(*this);
-    GolfRound& round = GOLF_ROUND_STORE.getRound();
+    GolfRound& round = session.getRound();
     GolfPlayerScore& score = round.players[round.currentPlayer].score;
     seeded = ensureHoleSeeded();
     status = golfAppendPenalty(score, round.currentHole, focusedField, pickerKindForRow());
@@ -496,7 +496,7 @@ void GolfScoringActivity::toggleFairwayHit() {
   // Seed before cycling the recorded answer (§46.1).
   {
     RenderLock lock(*this);
-    GolfRound& round = GOLF_ROUND_STORE.getRound();
+    GolfRound& round = session.getRound();
     GolfPlayerScore& score = round.players[round.currentPlayer].score;
     ensureHoleSeeded();
     golfSetFairwayState(score, round.currentHole, golfNextFairwayState(golfFairwayState(score, round.currentHole)));
@@ -511,7 +511,7 @@ void GolfScoringActivity::toggleGreensideBunker() {
   // moves, no cap. Seed first, exactly as every mutation path must (§13.1).
   {
     RenderLock lock(*this);
-    GolfRound& round = GOLF_ROUND_STORE.getRound();
+    GolfRound& round = session.getRound();
     GolfPlayerScore& score = round.players[round.currentPlayer].score;
     ensureHoleSeeded();
     golfSetGreensideBunker(score, round.currentHole, !golfGreensideBunker(score, round.currentHole));
@@ -525,7 +525,7 @@ void GolfScoringActivity::handleConfirm() {
   GolfConfirmAction action = GolfConfirmAction::CycleFocus;
   {
     RenderLock lock(*this);
-    const GolfRound& round = GOLF_ROUND_STORE.getRound();
+    const GolfRound& round = session.getRound();
     const GolfPlayerScore& score = round.players[round.currentPlayer].score;
     const uint8_t hole = round.currentHole;
     const bool logged = static_cast<uint16_t>(score.in100[hole]) + score.out100[hole] != 0;
@@ -551,7 +551,7 @@ void GolfScoringActivity::commitAndAdvance() {
   {
     RenderLock lock(*this);
     committed = ensureHoleSeeded();
-    offerFinish = !finishPromptShown && golfIsFinalCommit(GOLF_ROUND_STORE.getRound());
+    offerFinish = !session.isEditing() && !finishPromptShown && golfIsFinalCommit(session.getRound());
   }
   if (committed) markDirtyForIdle();
   if (offerFinish) {
@@ -563,7 +563,7 @@ void GolfScoringActivity::commitAndAdvance() {
 
 void GolfScoringActivity::changeTurn(const bool forward) {
   if (rejectArchivedMutation()) return;
-  const auto& round = GOLF_ROUND_STORE.getRound();
+  const auto& round = session.getRound();
   if (round.holeCount == 0 || round.holeCount > GolfRound::MAX_HOLES) return;
   const uint8_t player = forward ? golfNextEnabledPlayer(round, round.currentPlayer)
                                  : golfPreviousEnabledPlayer(round, round.currentPlayer);
@@ -590,6 +590,7 @@ void GolfScoringActivity::openRoundMenu() {
 }
 
 void GolfScoringActivity::offerFinishRound() {
+  if (session.isEditing()) return;
   auto confirmation = makeUniqueNoThrow<ConfirmationActivity>(renderer, mappedInput, tr(STR_GOLF_FINISH_ROUND),
                                                               tr(STR_GOLF_FINISH_PROMPT));
   if (!confirmation) {
@@ -645,7 +646,7 @@ bool GolfScoringActivity::handleNavigationSwipe() {
   const int delta = swipe == MappedInputManager::SwipeDir::Left ? 1 : -1;
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto chrome = golfui::chromeLayout(renderer, mappedInput, 0, {}, true);
-  const GolfRound& round = GOLF_ROUND_STORE.getRound();
+  const GolfRound& round = session.getRound();
   const GolfPlayerScore& score = round.players[round.currentPlayer].score;
   const auto layout =
       golfui::makeScoringLayout(chrome.safe, metrics.topPadding, static_cast<uint8_t>(focusedField),
@@ -678,7 +679,7 @@ void GolfScoringActivity::answerFairwayPrompt(const uint8_t player, const bool m
   GolfFairwayPromptAnswer result;
   {
     RenderLock lock(*this);
-    auto& round = GOLF_ROUND_STORE.getRound();
+    auto& round = session.getRound();
     result = golfAnswerFairwayPrompt(round, round.currentHole, fairwayPromptPlayers, player, missed);
     if (result.accepted && !result.complete()) pickerRow = result.nextPlayer;
   }
@@ -752,7 +753,7 @@ void GolfScoringActivity::handleFairwayPromptInput() {
 }
 
 void GolfScoringActivity::drawFairwayPrompt(const freeink::ui::Rect safe) const {
-  const auto& round = GOLF_ROUND_STORE.getRound();
+  const auto& round = session.getRound();
   const auto sheet = golfui::fairwayPromptSheet(safe, fairwayPromptPlayers);
   renderer.fillRectDither(safe.x, safe.y, safe.width, sheet.y - safe.y, Color::LightGray);
   renderer.fillRect(sheet.x, sheet.y, sheet.width, sheet.height, false);
@@ -784,7 +785,7 @@ void GolfScoringActivity::drawFairwayPrompt(const freeink::ui::Rect safe) const 
 }
 
 void GolfScoringActivity::handleScoringInput() {
-  if (GOLF_ROUND_STORE.isArchived()) {
+  if (session.isArchived()) {
     LOG_ERR("GOLF", "Leaving committed archive scoring surface");
     openGolfHome(activityManager, renderer, mappedInput);
     return;
@@ -847,7 +848,7 @@ void GolfScoringActivity::handleScoringInput() {
   if (input.hasTap()) {
     const auto& metrics = UITheme::getInstance().getMetrics();
     const auto chrome = golfui::chromeLayout(renderer, mappedInput, 0, {}, true);
-    const GolfRound& round = GOLF_ROUND_STORE.getRound();
+    const GolfRound& round = session.getRound();
     const GolfPlayerScore& score = round.players[round.currentPlayer].score;
     const auto layout =
         golfui::makeScoringLayout(chrome.safe, metrics.topPadding, static_cast<uint8_t>(focusedField),
@@ -907,7 +908,7 @@ void GolfScoringActivity::handleScoringInput() {
 }
 
 void GolfScoringActivity::drawStatusBar(const golfui::ScoringLayout& layout) const {
-  const GolfRound& round = GOLF_ROUND_STORE.getRound();
+  const GolfRound& round = session.getRound();
   const GolfPlayer& player = round.players[round.currentPlayer];
   golfFormatPlayerLabel(round.currentPlayer, player.name, tr(STR_GOLF_PLAYER_LABEL_FORMAT), statusPlayerLabel,
                         sizeof(statusPlayerLabel));
@@ -915,6 +916,11 @@ void GolfScoringActivity::drawStatusBar(const golfui::ScoringLayout& layout) con
            archiveFailed                              ? tr(STR_GOLF_ARCHIVE_ERROR)
            : (saveFailed || hasGolfRoundSaveFailed()) ? tr(STR_GOLF_SAVE_ERROR)
                                                       : round.courseName);
+  if (session.isEditing()) {
+    char date[GOLF_DATE_BUFFER_SIZE];
+    if (!golfFormatDate(round.dateYmd, date, sizeof(date))) snprintf(date, sizeof(date), "%s", tr(STR_GOLF_EM_DASH));
+    snprintf(statusTitle, sizeof(statusTitle), tr(STR_GOLF_EDITING_FORMAT), date);
+  }
   ellipsize(renderer, statusTitle, sizeof(statusTitle),
             layout.header.width > 135 ? layout.header.width - 135 : layout.header.width);
   const char* right = nullptr;
@@ -923,7 +929,7 @@ void GolfScoringActivity::drawStatusBar(const golfui::ScoringLayout& layout) con
 }
 
 void GolfScoringActivity::drawHoleBand(const golfui::ScoringLayout& layout) const {
-  const GolfRound& round = GOLF_ROUND_STORE.getRound();
+  const GolfRound& round = session.getRound();
   const GolfPlayer& player = round.players[round.currentPlayer];
   const uint8_t hole = round.currentHole;
   const freeink::ui::Rect rect = layout.hole;
@@ -1018,7 +1024,7 @@ int GolfScoringActivity::formatHoleMarkers(const GolfPlayerScore& score, const u
 }
 
 void GolfScoringActivity::drawCounters(const golfui::ScoringLayout& layout) const {
-  const GolfRound& round = GOLF_ROUND_STORE.getRound();
+  const GolfRound& round = session.getRound();
   const GolfPlayerScore& score = round.players[round.currentPlayer].score;
   const uint8_t hole = round.currentHole;
   const GolfScoringHoleDisplay display = golfScoringHoleDisplay(round, score, hole);
@@ -1090,7 +1096,7 @@ void GolfScoringActivity::drawCounters(const golfui::ScoringLayout& layout) cons
 }
 
 void GolfScoringActivity::drawPenaltyBand(const golfui::ScoringLayout& layout) const {
-  const GolfRound& round = GOLF_ROUND_STORE.getRound();
+  const GolfRound& round = session.getRound();
   const GolfPlayerScore& score = round.players[round.currentPlayer].score;
   const uint8_t hole = round.currentHole;
   const freeink::ui::Rect rect = layout.penalty;
@@ -1117,7 +1123,7 @@ void GolfScoringActivity::drawPenaltyBand(const golfui::ScoringLayout& layout) c
 }
 
 void GolfScoringActivity::drawTotals(const golfui::ScoringLayout& layout) const {
-  const GolfRound& round = GOLF_ROUND_STORE.getRound();
+  const GolfRound& round = session.getRound();
   const GolfPlayerScore& score = round.players[round.currentPlayer].score;
   const freeink::ui::Rect rect = layout.totals;
   const uint8_t hole = round.currentHole;
@@ -1148,7 +1154,7 @@ void GolfScoringActivity::drawTotals(const golfui::ScoringLayout& layout) const 
 }
 
 void GolfScoringActivity::drawHoleCells(const freeink::ui::Rect rect, const uint8_t firstHole) const {
-  const GolfRound& round = GOLF_ROUND_STORE.getRound();
+  const GolfRound& round = session.getRound();
   const GolfPlayerScore& playerScore = round.players[round.currentPlayer].score;
   const int numberHeight = renderer.getLineHeight(SMALL_FONT_ID);
   const int scoreHeight = renderer.getLineHeight(UI_10_FONT_ID);
@@ -1184,17 +1190,16 @@ void GolfScoringActivity::drawHoleCells(const freeink::ui::Rect rect, const uint
 }
 
 void GolfScoringActivity::drawNineStrip(const golfui::ScoringLayout& layout) const {
-  const uint8_t page =
-      mappedInput.hasTouch()
-          ? nineStripPage
-          : static_cast<uint8_t>(GOLF_ROUND_STORE.getRound().currentHole / golfui::HOLE_STRIP_PAGE_SIZE);
+  const uint8_t page = mappedInput.hasTouch()
+                           ? nineStripPage
+                           : static_cast<uint8_t>(session.getRound().currentHole / golfui::HOLE_STRIP_PAGE_SIZE);
   drawHoleCells(layout.nineStrip, static_cast<uint8_t>(page * golfui::HOLE_STRIP_PAGE_SIZE));
 }
 
 void GolfScoringActivity::drawFooter() const { golfui::drawFooter(renderer, mappedInput, footerLabels(), true); }
 
 void GolfScoringActivity::drawPenaltyPicker(const freeink::ui::Rect safe) const {
-  const GolfRound& round = GOLF_ROUND_STORE.getRound();
+  const GolfRound& round = session.getRound();
   const GolfPlayerScore& score = round.players[round.currentPlayer].score;
   const uint8_t hole = round.currentHole;
   const int rowCount = pickerRowCount();  // 2 (Hazard, OB) or 3 (+ Fairway hit / Greenside bunker)
@@ -1290,7 +1295,7 @@ void GolfScoringActivity::render(RenderLock&&) {
   renderer.clearScreen();
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto chrome = golfui::chromeLayout(renderer, mappedInput, 0, {}, true);
-  const GolfRound& round = GOLF_ROUND_STORE.getRound();
+  const GolfRound& round = session.getRound();
   const GolfPlayerScore& score = round.players[round.currentPlayer].score;
   const bool hasPenalty = score.penaltyCount[round.currentHole] > 0;
   const auto layout = golfui::makeScoringLayout(chrome.safe, metrics.topPadding, static_cast<uint8_t>(focusedField),

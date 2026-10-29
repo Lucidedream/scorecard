@@ -320,7 +320,7 @@ void GolfHomeActivity::buildScreen(UiScreen& screen) {
 
   if (hasOpenRound) {
     fui::ButtonProps resume{};
-    resume.label = tr(STR_GOLF_RESUME_ROUND);
+    resume.label = GOLF_ROUND_STORE.isEditing() ? tr(STR_GOLF_RESUME_EDIT) : tr(STR_GOLF_RESUME_ROUND);
     resume.action = ACTION_RESUME;
     resume.inputMask = fui::InputTouch;
     resume.text = screen.theme().bodyText;

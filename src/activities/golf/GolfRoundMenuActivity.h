@@ -11,13 +11,14 @@ class GolfRoundMenuActivity final : public GolfUiListActivity {
   void onEnter() override;
 
  private:
-  enum class PendingAction : uint8_t { None, Finish, Abandon };
+  enum class PendingAction : uint8_t { None, Finish, Abandon, Save, Discard };
   freeink::ui::ListItem rows[golfmenu::ROW_COUNT]{};
   freeink::ui::ListProps listProps{};
   PendingAction pendingAction = PendingAction::None;
   const char* errorMessage = nullptr;
 
-  int listCount() const override { return golfmenu::ROW_COUNT; }
+  bool editing = false;
+  int listCount() const override { return golfmenu::rowCount(editing); }
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int index) override;
   const char* headerTitle() const override;

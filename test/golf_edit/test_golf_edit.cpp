@@ -11,6 +11,8 @@
 #include "GolfRoundStore.h"
 #include "GolfStats.h"
 #include "RoundArchive.h"
+#include "src/activities/golf/GolfNavigation.h"
+#include "src/activities/golf/GolfRoundMenuRows.h"
 
 namespace {
 std::string faultOp, faultPath, faultTo;
@@ -345,4 +347,27 @@ TEST_F(GolfEditTest, RecoveryAtEachPublicationCrashPointKeepsPrimaryAndRebuildsI
   }
 }
 
+TEST(GolfEditPolicy, OneSessionAndHomeResume) {
+  EXPECT_EQ(golfDecideEditEntry(true, "", "a.json"), GolfEditEntry::LiveBlocked);
+  EXPECT_EQ(golfDecideEditEntry(false, "a.json", "b.json"), GolfEditEntry::OtherPending);
+  EXPECT_EQ(golfDecideEditEntry(false, "a.json", "a.json"), GolfEditEntry::Resume);
+  EXPECT_EQ(golfDecideEditEntry(false, "", "a.json"), GolfEditEntry::Start);
+  const auto edit = golfHomeWithEdit(golfDecideHomeEntry(false, true, false, false, 0), true);
+  EXPECT_TRUE(edit.resumeEdit);
+  EXPECT_TRUE(edit.showResume);
+  EXPECT_FALSE(edit.showNew);
+  const auto live = golfHomeWithEdit(golfDecideHomeEntry(false, true, true, true, 9), true);
+  EXPECT_FALSE(live.resumeEdit);
+  EXPECT_TRUE(live.showResume);
+  EXPECT_TRUE(live.showNew);
+  EXPECT_FALSE(golfEditFilenameValid("../bad.json"));
+}
+TEST(GolfEditPolicy, EditMenuOnlyOffersItsFiveActions) {
+  EXPECT_EQ(golfmenu::rowCount(true), 5);
+  const golfmenu::Row expected[] = {golfmenu::VIEW_CARD, golfmenu::HOLE_MAP, golfmenu::SAVE_CHANGES,
+                                    golfmenu::DISCARD_CHANGES, golfmenu::TIPS};
+  for (int i = 0; i < 5; ++i) EXPECT_EQ(golfmenu::rowAt(i, true), expected[i]);
+  EXPECT_EQ(golfmenu::rowAt(-1, true), golfmenu::ROW_COUNT);
+  EXPECT_EQ(golfmenu::rowAt(5, true), golfmenu::ROW_COUNT);
+}
 }  // namespace

@@ -10,12 +10,14 @@
 
 #include "GolfCardActivity.h"
 #include "GolfHoleReviewActivity.h"
+#include "GolfNavigation.h"
 #include "GolfReviewFormat.h"
 #include "GolfRoundExportActivity.h"
 #include "GolfStatisticsActivity.h"
 #include "GolfUiLayout.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "components/UITheme.h"
+#include "golf/GolfRoundFile.h"
 #include "golf/RoundArchive.h"
 
 namespace fui = freeink::ui;
@@ -30,11 +32,18 @@ GolfHistoryRoundMenuActivity::GolfHistoryRoundMenuActivity(GfxRenderer& renderer
 }
 
 void GolfHistoryRoundMenuActivity::onEnter() {
+  snprintf(deletePrompt, sizeof(deletePrompt), "/golf/rounds/%s", archiveFilename);
+  if (!loadGolfRoundFile(deletePrompt, round)) {
+    LOG_ERR("GOLF", "Failed to reload archived menu");
+    finish();
+    return;
+  }
   rows[0].label = tr(STR_GOLF_APP_TITLE);
   rows[1].label = tr(STR_GOLF_HOLE_BY_HOLE);
-  rows[2].label = tr(STR_GOLF_STATISTICS);
-  rows[3].label = tr(STR_GOLF_EXPORT_SEND);
-  rows[4].label = tr(STR_GOLF_DELETE_ROUND);
+  rows[2].label = tr(STR_GOLF_EDIT_ROUND);
+  rows[3].label = tr(STR_GOLF_STATISTICS);
+  rows[4].label = tr(STR_GOLF_EXPORT_SEND);
+  rows[5].label = tr(STR_GOLF_DELETE_ROUND);
   for (uint8_t i = 0; i < ROW_COUNT; ++i) {
     rows[i].value = ">";
     rows[i].actionValue = i;
@@ -74,6 +83,10 @@ void GolfHistoryRoundMenuActivity::activateIndex(const int index) {
     return;
   }
   if (index == 2) {
+    openGolfEdit(*this, renderer, mappedInput, archiveFilename, round, playerSlot);
+    return;
+  }
+  if (index == 3) {
     auto statistics = makeUniqueNoThrow<GolfStatisticsActivity>(renderer, mappedInput, round, playerSlot);
     if (!statistics) {
       LOG_ERR("GOLF", "OOM: statistics activity");
@@ -82,7 +95,7 @@ void GolfHistoryRoundMenuActivity::activateIndex(const int index) {
     startActivityForResult(std::move(statistics), nullptr);
     return;
   }
-  if (index == 3) {
+  if (index == 4) {
     auto transfer =
         makeUniqueNoThrow<GolfRoundExportActivity>(renderer, mappedInput, round, playerSlot, true, archiveFilename);
     if (!transfer) {
@@ -101,7 +114,7 @@ void GolfHistoryRoundMenuActivity::activateIndex(const int index) {
     startActivityForResult(std::move(transfer), nullptr);
     return;
   }
-  if (index == 4) confirmDelete();
+  if (index == 5) confirmDelete();
 }
 
 void GolfHistoryRoundMenuActivity::confirmDelete() {

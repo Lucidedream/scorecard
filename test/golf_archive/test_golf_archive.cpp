@@ -1,10 +1,11 @@
-#include <gtest/gtest.h>
 #include <HalStorage.h>
-#include "GolfRoundStore.h"
-#include "GolfRoundFile.h"
-#include "GolfStats.h"
-#include "GolfPenalty.h"
+#include <gtest/gtest.h>
+
 #include "GolfCsv.h"
+#include "GolfPenalty.h"
+#include "GolfRoundFile.h"
+#include "GolfRoundStore.h"
+#include "GolfStats.h"
 #include "RoundArchive.h"
 
 TEST(GolfArchive, FinishReloadKeepsFairwayStatesAndIndexDenominator) {
@@ -41,7 +42,8 @@ TEST(GolfArchive, FinishReloadKeepsFairwayStatesAndIndexDenominator) {
   ASSERT_TRUE(golfMakeIndexRow(loaded, 0, filename, true, recomputed));
   std::ifstream index(golfTestStorageRoot / "golf/rounds/index.csv");
   std::string line;
-  std::getline(index, line); std::getline(index, line);
+  std::getline(index, line);
+  std::getline(index, line);
   if (!line.empty() && line.back() == '\r') line.pop_back();
   GolfIndexRow archived{};
   ASSERT_TRUE(golfParseIndexRow(line.c_str(), archived));

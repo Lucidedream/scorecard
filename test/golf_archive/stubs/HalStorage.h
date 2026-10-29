@@ -1,7 +1,7 @@
 #pragma once
 #include <fcntl.h>
-#include <algorithm>
 
+#include <algorithm>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -22,6 +22,7 @@ class HalFile {
   std::vector<std::filesystem::path> children;
   size_t child = 0;
   bool directory = false;
+
  public:
   HalFile() = default;
   explicit HalFile(const char* p, int flags = O_RDONLY) : logical(p), path(golfTestStorageRoot / (p + 1)) {
@@ -66,11 +67,17 @@ class HalFile {
     stream->flush();
     return bool(*stream);
   }
-  void close() { stream.reset(); directory = false; }
+  void close() {
+    stream.reset();
+    directory = false;
+  }
 };
 class HalStorage {
  public:
-  static HalStorage& getInstance() { static HalStorage instance; return instance; }
+  static HalStorage& getInstance() {
+    static HalStorage instance;
+    return instance;
+  }
   bool exists(const char* p) { return std::filesystem::exists(golfTestStorageRoot / (p + 1)); }
   bool ensureDirectoryExists(const char* p) {
     if (golfStorageFails("mkdir", p)) return false;
@@ -88,6 +95,9 @@ class HalStorage {
     return !error;
   }
   HalFile open(const char* p, int flags = O_RDONLY) { return HalFile(p, flags); }
-  bool openFileForRead(const char*, const char* p, HalFile& out) { out = open(p); return bool(out); }
+  bool openFileForRead(const char*, const char* p, HalFile& out) {
+    out = open(p);
+    return bool(out);
+  }
 };
 #define Storage HalStorage::getInstance()

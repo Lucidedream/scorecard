@@ -6,12 +6,13 @@
 #include "components/UiAppHost.h"
 #include "golf/GolfConfirm.h"
 #include "golf/GolfPenalty.h"
+#include "golf/GolfRoundStore.h"
 #include "golf/GolfRules.h"
 
 class GolfScoringActivity final : public Activity, protected UiAppHost {
  public:
-  GolfScoringActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
-      : Activity("GolfScoring", renderer, mappedInput), UiAppHost(renderer) {}
+  GolfScoringActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, GolfRoundStore& session)
+      : Activity("GolfScoring", renderer, mappedInput), UiAppHost(renderer), session(session) {}
 
   void onEnter() override;
   void onExit() override;
@@ -20,6 +21,7 @@ class GolfScoringActivity final : public Activity, protected UiAppHost {
   bool handleHomeGesture() override;
 
  private:
+  GolfRoundStore& session;
   GolfField focusedField = GolfField::Putts;
   const char* carryNotice = nullptr;
   bool saveFailed = false;

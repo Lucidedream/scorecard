@@ -12,6 +12,7 @@
 
 #include "GolfCourseMapActivity.h"
 #include "GolfCoursePickerActivity.h"
+#include "GolfHistoryRoundMenuActivity.h"
 #include "GolfHomeActivity.h"
 #include "GolfMessageActivity.h"
 #include "GolfNineSelectActivity.h"
@@ -30,6 +31,7 @@
 
 namespace {
 GolfSetupReturn setupReturn;
+uint8_t editReturnPlayer = GolfRound::NO_PLAYER;
 bool roundDirty = false;
 std::atomic_bool roundSaveFailed{false};
 
@@ -74,7 +76,7 @@ bool replaceGolfActivity(ActivityManager& manager, GfxRenderer& renderer, Mapped
 bool openGolfHome(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput) {
   // A committed archive whose marker/state cleanup failed must retain its RAM
   // marker and retry state while the caller leaves the scoring screen.
-  if (!GOLF_ROUND_STORE.isArchived()) {
+  if (!GOLF_ROUND_STORE.isArchived() && !GOLF_ROUND_STORE.isEditing()) {
     roundDirty = false;
     roundSaveFailed.store(false, std::memory_order_relaxed);
   }
@@ -85,6 +87,7 @@ GolfPickerContext golfSetupReturnContext() { return setupReturn.picker; }
 void golfSetSetupReturnContext(GolfPickerContext context) { setupReturn.selectPicker(context); }
 void golfSetInfoReturn(const GolfCourseFile& file, uint16_t selected) { setupReturn.selectInfo(file, selected); }
 bool openGolfNewRound(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput) {
+  if (!golfReadHomeEntry().showNew) return false;
   golfSetSetupReturnContext({});
   return openGolfSetup(manager, renderer, mappedInput);
 }
@@ -112,6 +115,9 @@ bool startGolfCourse(ActivityManager& manager, GfxRenderer& renderer, MappedInpu
                         : openGolfPlayerSetup(manager, renderer, mappedInput, file, selection);
 }
 GolfHomeEntryDecision golfReadHomeEntry() {
+  if (GOLF_ROUND_STORE.isEditing() && !GOLF_ROUND_STORE.cleanupSavedEdit()) {
+    return golfHomeWithEdit(golfDecideHomeEntry(false, true, false, false, 0), true);
+  }
   const bool marked = GOLF_ROUND_STORE.isArchived();
   bool markerSeen = marked;
   bool cleanup = true;
@@ -125,7 +131,61 @@ GolfHomeEntryDecision golfReadHomeEntry() {
     markerSeen = GOLF_ROUND_STORE.isArchived();
     if (markerSeen) cleanup = GOLF_ROUND_STORE.clear();
   }
-  return golfDecideHomeEntry(markerSeen, cleanup, exists, loaded, loaded ? GOLF_ROUND_STORE.getRound().holeCount : 0);
+  const auto live =
+      golfDecideHomeEntry(markerSeen, cleanup, exists, loaded, loaded ? GOLF_ROUND_STORE.getRound().holeCount : 0);
+  if (!live.showResume && !live.cleanupOnly && Storage.exists(GolfRoundStore::getEditFilePath())) {
+    if (GOLF_ROUND_STORE.loadEdit()) {
+      return GOLF_ROUND_STORE.cleanupSavedEdit() ? live : golfHomeWithEdit(live, true);
+    }
+    return {false, false, false, false, true};
+  }
+  return live;
+}
+
+bool openGolfEdit(Activity& parent, GfxRenderer& renderer, MappedInputManager& mappedInput, const char* filename,
+                  const GolfRound& round, uint8_t playerSlot) {
+  const auto home = golfReadHomeEntry();
+  const auto decision =
+      golfDecideEditEntry(home.showResume && !home.resumeEdit, GOLF_ROUND_STORE.editedFilename(), filename);
+  const char* message = nullptr;
+  if (decision == GolfEditEntry::LiveBlocked)
+    message = tr(STR_GOLF_EDIT_BLOCKED);
+  else if (decision == GolfEditEntry::OtherPending)
+    message = tr(STR_GOLF_EDIT_PENDING);
+  else if (home.stateError || (decision == GolfEditEntry::Start && !GOLF_ROUND_STORE.beginEdit(filename, round)))
+    message = tr(STR_GOLF_EDIT_SAVE_ERROR);
+  if (message) {
+    auto activity = makeUniqueNoThrow<GolfMessageActivity>(renderer, mappedInput, tr(STR_GOLF_EDIT_ROUND), message);
+    if (!activity) {
+      LOG_ERR("GOLF", "OOM: edit message");
+      return false;
+    }
+    parent.startActivityForResult(std::move(activity), nullptr);
+    return false;
+  }
+  editReturnPlayer = playerSlot;
+  return openGolfScoring(activityManager, renderer, mappedInput);
+}
+
+bool completeGolfEdit(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput, bool save) {
+  if (!GOLF_ROUND_STORE.isEditing()) return false;
+  const auto& round = GOLF_ROUND_STORE.getRound();
+  auto history = makeUniqueNoThrow<GolfHistoryRoundMenuActivity>(
+      renderer, mappedInput, round, GOLF_ROUND_STORE.editedFilename(),
+      editReturnPlayer == GolfRound::NO_PLAYER ? round.currentPlayer : editReturnPlayer);
+  if (!history) {
+    LOG_ERR("GOLF", "OOM: edit History return");
+    return false;
+  }
+  if (save) {
+    if (!golfArchiveCommitted(RoundArchive::replace(GOLF_ROUND_STORE.editedFilename(), round))) return false;
+    GOLF_ROUND_STORE.releaseEdit();
+  } else if (!GOLF_ROUND_STORE.clear())
+    return false;
+  editReturnPlayer = GolfRound::NO_PLAYER;
+  clearGolfRoundDirty();
+  manager.replaceActivity(std::move(history));
+  return true;
 }
 
 bool openGolfNineSelect(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput,
@@ -169,10 +229,20 @@ bool openGolfScoring(ActivityManager& manager, GfxRenderer& renderer, MappedInpu
   }
   roundDirty = false;
   roundSaveFailed.store(false, std::memory_order_relaxed);
-  return replaceGolfActivity<GolfScoringActivity>(manager, renderer, mappedInput, "scoring");
+  auto scoring = makeUniqueNoThrow<GolfScoringActivity>(renderer, mappedInput, GOLF_ROUND_STORE);
+  if (!scoring) {
+    LOG_ERR("GOLF", "OOM: scoring activity");
+    return false;
+  }
+  manager.replaceActivity(std::move(scoring));
+  return true;
 }
 
 bool resumeGolfRound(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput) {
+  if (GOLF_ROUND_STORE.isEditing()) return openGolfScoring(manager, renderer, mappedInput);
+  if (!Storage.exists(GolfRoundStore::getFilePath()) && Storage.exists(GolfRoundStore::getEditFilePath())) {
+    return GOLF_ROUND_STORE.loadEdit() && openGolfScoring(manager, renderer, mappedInput);
+  }
   // A failed marker/state cleanup leaves the RAM store authoritative. Never
   // reload the older unmarked state file over it or a retry could duplicate the
   // already committed group.

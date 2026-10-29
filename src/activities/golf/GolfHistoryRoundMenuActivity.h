@@ -12,7 +12,7 @@ class GolfHistoryRoundMenuActivity final : public GolfUiListActivity {
   void onEnter() override;
 
  private:
-  static constexpr uint8_t ROW_COUNT = 5;
+  static constexpr uint8_t ROW_COUNT = 6;
 
   // The archived group snapshot is activity-owned (heap), never an automatic
   // 922-byte task-stack value. playerSlot identifies the History-selected row.
