@@ -1,10 +1,17 @@
 #pragma once
 
+#include <memory>
+
 #include "activities/Activity.h"
 #include "components/UiAppHost.h"
+#include "golf/GolfExportNavigation.h"
 #include "golf/GolfExportServer.h"
 #include "golf/GolfPaths.h"
 #include "golf/GolfQrCode.h"
+
+namespace golfui {
+struct FooterLabels;
+}
 
 class GolfRoundExportActivity final : public Activity, protected UiAppHost {
  public:
@@ -23,9 +30,14 @@ class GolfRoundExportActivity final : public Activity, protected UiAppHost {
   // One checked activity allocation owns all large buffers for the session.
   GolfExportData data{};
   GolfExportServer server;
-  golfqr::Code joinQr{};
-  golfqr::Code reportQr{};
-  golfqr::Workspace qrWorkspace{};
+  struct QrBuffers {
+    golfqr::Code code{};
+    golfqr::Workspace workspace{};
+  };
+  std::unique_ptr<QrBuffers> qr;
+  GolfExportPage page = GolfExportPage::Join;
+  bool hasRoundQr = false;
+  char roundDate[GOLF_DATE_BUFFER_SIZE]{};
   char archiveFilename[GOLF_ROUND_FILENAME_BUFFER_SIZE]{};
   char archivePath[sizeof("/golf/rounds/") + GOLF_ROUND_FILENAME_BUFFER_SIZE]{};
   char ssid[24]{};
@@ -36,12 +48,16 @@ class GolfRoundExportActivity final : public Activity, protected UiAppHost {
   const char* errorMessage = nullptr;
   const char* connectionMessage = nullptr;
   bool ownsWifi = false;
-  bool showReport = false;
   bool qrReady = false;
   uint8_t stationCount = 0;
   uint32_t lastStatusCheck = 0;
 
   void stopNetwork();
+  void startNetwork();
+  bool prepareRoundQr();
+  void prepareWifiQr();
+  void changePage(GolfExportPage next);
+  golfui::FooterLabels footerLabels() const;
   void buildScreen(UiScreen& screen);
   void drawQr(UiScreen& screen);
   static void screenTrampoline(UiScreen& screen, void* user);

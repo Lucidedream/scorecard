@@ -828,3 +828,7 @@ STR_GOLF_DISCARD_CHANGES: "Discard changes"
 STR_GOLF_SAVE_CHANGES_PROMPT: "Save the changes to this round?"
 STR_GOLF_DISCARD_CHANGES_PROMPT: "Discard the changes to this round?"
 STR_GOLF_EDIT_SAVE_ERROR: "Could not save changes. Check the SD card and try again."
+
+STR_GOLF_SCAN_TO_SEND: "Scan to send"
+STR_GOLF_WIFI_EXPORT_HINT: "Next: Wi-Fi export"
+STR_GOLF_QR_PREVIOUS: "Previous"
