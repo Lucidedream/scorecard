@@ -1,12 +1,15 @@
-# Round QR payload v1
+# Round QR payload formats 1 and 2
 
 The link prefix is `GOLF_REPORT_BASE_URL` in `src/golf/GolfQrPayload.h`.
 Its fragment is unpadded, canonical base64url (RFC 4648 §5) of the binary below.
 The entire link is limited to 666 UTF-8 bytes (QR version 20, byte mode, ECC M).
 No compression, totals, checksums, padding bytes, or native structs are stored.
-All fixtures in this repository are synthetic.
+All fixtures in this repository are synthetic. Firmware now emits format 2;
+the page continues to decode existing format-1 links.
 
-## Byte header
+## Format 1 (legacy)
+
+### Byte header
 
 | Offset | Meaning |
 | --- | --- |
@@ -27,7 +30,7 @@ Next, in ascending original player slot order, for each enabled player: one-byte
 zero-based slot (0–3), player name string (0–23 bytes), tee string (1–11 bytes).
 Disabled players are omitted, preserving gaps in slot numbering.
 
-## Nibble stream
+### Nibble stream
 
 The remaining fields form a continuous nibble stream, high nibble first.
 A **count** 0–14 occupies one nibble; 15–255 occupies the escape nibble `F`
@@ -53,7 +56,7 @@ No fairway answer is displayed as `—`, never as a miss. Provenance flags contr
 availability in the display and CSV, without changing the raw derived totals.
 
 CSV uses exactly `/round.csv`'s header and quoting, with one row per player/hole.
-Yardages and penalty-event details are empty (not encoded); status/provenance and
+Format-1 yardages and penalty-event details are empty (not encoded); status/provenance and
 original player slots are preserved. CSV hole is round-relative, as `/round.csv`.
 The on-screen hole number uses the original nine index when known.
 
@@ -62,3 +65,57 @@ and returns false for absent detail, invalid sizes, or any link exceeding capaci
 The JS decoder rejects malformed UTF-8, noncanonical base64url, bad fields,
 truncation, and trailing data. There is no authenticity guarantee: anyone can
 construct a link. Round content is rendered as text, never HTML.
+
+## Format 2
+
+The eight-byte header has the same fields as format 1, except byte 0 is `2`
+and flag bit 5 means **yardages present**. Bits 6–7 remain reserved and zero.
+Course and nine strings follow exactly as in format 1.
+
+Next comes a one-byte distinct tee count (1–4), then that many length-prefixed
+UTF-8 tee names (1–11 bytes each). Tees appear in first-enabled-slot order.
+Each enabled player then stores a one-byte original slot, length-prefixed name,
+and a one-byte zero-based **tee-table reference**, replacing format 1's repeated
+tee string. This table is present even when yardages are omitted.
+
+The par, optional SI, and player/hole nibble streams follow in the same order
+and encoding as format 1. After the final marks nibble, if flag bit 5 is set,
+the yardage array for each distinct tee follows in table order: one unsigned
+**10-bit value per hole, most significant bit first**, without alignment between
+fields, tees, or the preceding nibble stream. Zero means no yardage recorded;
+values 1–1023 are yards. The unused bits in the final byte must be zero.
+The page distributes a tee's yardages to every player referencing that tee.
+
+The encoder first attempts to include yardages. If that link cannot fit the
+666-byte limit, it reuses the same caller-owned scratch and retries with flag
+bit 5 cleared and no yardage bits. If even that cannot fit, it returns false and
+the activity uses Wi-Fi export. Out-of-range yardages or conflicting yardage
+arrays under the same tee name also use the no-yardage representation rather
+than truncating or silently assigning another player's distances.
+
+Format-2 CSV fills the yards column when a nonzero yardage is available.
+Missing yards display as `—` on the page and `Unavailable` in Text, exactly as
+`GolfRoundExport` handles a zero yardage. No numeric distance is fabricated.
+
+## Agent text parity
+
+`scorecard-round.txt` is the primary shared file, with CSV offered alongside it;
+both can also be downloaded on the scanned page. One-player output is the device
+Text export layout and English label text. Multi-player output contains one full
+report per enabled player in original slot order, with a line such as
+`=== Player 2 of 4: Synthetic 2 ===` before each section. No separator is added
+for a single-player file.
+
+The sole content difference within a report is each per-hole **Penalty events**
+line: format 1 and 2 retain hazard/OB counts, not event order or the originating
+counter field. The JS line therefore reads, for example,
+`Penalty events: Hazards (+1): 1; Out of bounds (+2): 2`.
+Unrecorded provenance still produces `Penalty events: Unavailable`.
+The cross-language test normalizes only these C++ event lines to counts, then
+compares every remaining byte, including labels, dictionary, blank lines,
+metadata, all summary metrics, front/back totals, worst holes and hole details.
+For a no-yardage payload, the C++ comparison uses a snapshot with yardages zeroed.
+
+The inline label table is synchronized from `GolfExportStrings.cpp` and the
+English YAML with `python3 scripts/sync_golf_report_labels.py`; CTest runs its
+`--check` mode so label changes cannot silently drift between device and page.

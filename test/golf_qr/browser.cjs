@@ -1,5 +1,5 @@
 const {chromium}=require('playwright');
-const assert=require('node:assert/strict'),cp=require('node:child_process'),fs=require('node:fs');
+const assert=require('node:assert/strict'),cp=require('node:child_process'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 (async()=>{
  const fixture=JSON.parse(cp.execFileSync(process.argv[2] || 'build/test/golf_qr/golf_qr_fixture',['4','18'],{encoding:'utf8'}));
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true});
@@ -18,9 +18,17 @@ const assert=require('node:assert/strict'),cp=require('node:child_process'),fs=r
  await page.evaluate(()=>navigator.canShare=()=>false);
  await page.locator('#share').click();await page.waitForFunction(()=>document.getElementById('share-status').textContent==='Summary copied');
  assert((await page.evaluate(()=>navigator.clipboard.readText())).includes(fixture.round.course));
- await page.evaluate(()=>{navigator.canShare=()=>true;navigator.share=async data=>{window.testShared={text:data.text,filename:data.files[0].name,csv:await data.files[0].text()};};});
+ await page.evaluate(()=>{navigator.canShare=()=>true;navigator.share=async data=>{window.testShared={text:data.text,files:await Promise.all(data.files.map(async file=>({name:file.name,content:await file.text()})))};};});
  await page.locator('#share').click();await page.waitForFunction(()=>document.getElementById('share-status').textContent==='Shared');
- const shared=await page.evaluate(()=>window.testShared);assert.equal(shared.filename,'scorecard-round.csv');assert(shared.csv.startsWith('course,player,player_slot,'));
+ const shared=await page.evaluate(()=>window.testShared);assert.equal(shared.files[0].name,'scorecard-round.txt');assert.equal(shared.files[1].name,'scorecard-round.csv');assert(shared.files[1].content.startsWith('course,player,player_slot,'));
+ const agent=await page.evaluate(()=>ScorecardReport.agentText(ScorecardReport.decode(location.hash)));
+ assert.equal(shared.files[0].content,agent);assert(agent.includes('=== Player 4 of 4:'));
+ for(const label of ['Front 9 gross','Back 9 gross','Worst holes','Short game excluding putts','Outside 100 yards','One-putt holes','Three-plus-putt holes','Penalty strokes','Hazards (+1)','Out of bounds (+2)','Stroke index','Yards'])assert((await page.locator('#report').textContent()).includes(label),label);
+ const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('link',{name:'Download for your agent (.txt)'}).click()]);
+ assert.equal(download.suggestedFilename(),'scorecard-round.txt');const downloaded=fs.readFileSync(await download.path(),'utf8');assert.equal(downloaded,agent);
+ await page.evaluate(()=>navigator.canShare=({files})=>files.length===1&&files[0].name.endsWith('.txt'));
+ await page.locator('#share').click();await page.waitForFunction(()=>window.testShared.files.length===1);
+ assert.equal(await page.evaluate(()=>window.testShared.files[0].name),'scorecard-round.txt');
  await page.evaluate(()=>navigator.share=async()=>{throw new DOMException('Unsupported','NotSupportedError')});
  await page.locator('#share').click();await page.waitForFunction(()=>document.getElementById('share-status').textContent==='Summary copied');
  fs.mkdirSync(artifacts,{recursive:true});await page.screenshot({path:artifacts+'/report-light.png',fullPage:true});
@@ -30,6 +38,31 @@ const assert=require('node:assert/strict'),cp=require('node:child_process'),fs=r
  await page.evaluate(()=>location.hash='');await page.waitForFunction(()=>document.getElementById('report').textContent.includes('Scan a round'));
  assert.deepEqual(errors,[]);assert(requests.every(url=>!url.includes('#')&&!url.includes('?')));
  assert(requests.every(url=>url.startsWith(base)));
- console.log('PASS: 390px light/dark, 4 players, marks, share CSV, clipboard fallback, offline reload, invalid/empty states; no round-bearing requests or JS errors.');
+ console.log('PASS: 390px light/dark, 4 players, full fields, agent TXT and CSV share/download, TXT-only compatibility, clipboard fallback, offline reload, invalid/empty states; no round-bearing requests or JS errors.');
+ // Upgrade a real cached v1 worker/page to v2, retaining the new QR fragment.
+ let legacy=true;
+ const oldWorker=fs.readFileSync(path.join(__dirname,'fixtures/format1-sw.js'),'utf8');
+ const reportDir=path.resolve(__dirname,'../../site/r');
+ const legacyPage='<!doctype html><p id=legacy>Cached report v1</p><script>navigator.serviceWorker.register("sw.js")</script>';
+ const upgradeRequests=[];
+ const server=http.createServer((req,res)=>{
+   upgradeRequests.push(req.url);
+   const filename=req.url.endsWith('sw.js')?'sw.js':req.url.endsWith('manifest.webmanifest')?'manifest.webmanifest':'index.html';
+   res.setHeader('Cache-Control','no-cache');res.setHeader('Content-Type',filename.endsWith('.js')?'text/javascript':filename.endsWith('.webmanifest')?'application/manifest+json':'text/html');
+   res.end(legacy?(filename==='sw.js'?oldWorker:filename==='index.html'?legacyPage:'{}'):fs.readFileSync(path.join(reportDir,filename)));
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const upgradeContext=await browser.newContext(),upgradePage=await upgradeContext.newPage();
+ const upgradeUrl=`http://127.0.0.1:${server.address().port}/r/#${fixture.link.split('#')[1]}`;
+ await upgradePage.goto(upgradeUrl);await upgradePage.evaluate(()=>navigator.serviceWorker.ready);await upgradePage.reload();
+ await upgradePage.waitForFunction(()=>navigator.serviceWorker.controller!==null);
+ assert.equal(await upgradePage.locator('#legacy').textContent(),'Cached report v1');
+ legacy=false;
+ await upgradePage.evaluate(async()=>{const registration=await navigator.serviceWorker.ready;await registration.update();});
+ await upgradePage.waitForSelector('#course');await upgradePage.waitForFunction(()=>document.querySelectorAll('section').length===4);
+ assert.equal(await upgradePage.locator('#course').textContent(),fixture.round.course);assert.equal(upgradePage.url(),upgradeUrl);
+ assert(upgradeRequests.every(url=>!url.includes('#')&&!url.includes('?')));
+ await upgradeContext.close();await new Promise(resolve=>server.close(resolve));
+ console.log('PASS: cached format-1 report automatically upgrades to format 2 and preserves the QR fragment.');
  await browser.close();
 })().then(()=>process.exit(0)).catch(e=>{console.error(e);process.exit(1)});

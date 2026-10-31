@@ -2,7 +2,7 @@
 
 `GolfQrFixture` constructs rounds in memory; no owner rounds or course data are used.
 `roundtrip.cjs` extracts the **actual inline script** from `site/r/index.html`, decodes
-C++ encoder output under Node, and compares raw fields and every aggregate exposed
+C++ encoder output under Node, and compares raw fields, device Text output and every aggregate exposed
 by `GolfStats` for one/four players and nine/eighteen holes. Run it through CTest.
 
 `version20-mask1.txt` is the complete 97 × 97 matrix for 666 lowercase ASCII `a`
@@ -26,3 +26,15 @@ node test/golf_qr/browser.cjs build/test/golf_qr/golf_qr_fixture http://127.0.0.
 failed file share), service-worker offline reload, and invalid/empty fragments.
 Screenshots go to `QR_ARTIFACTS` (default `/tmp/golf-qr-artifacts`). It verifies
 that requests stay local and never contain a fragment or query.
+
+§49.7 adds four distinct tees, shared-tee deduplication, 10-bit yardage endpoints,
+maximum-name no-yardage fallback, unknown metadata/provenance, and a pinned
+synthetic format-1 link. The Text comparison normalizes only the event-line
+field/order difference into hazard/OB counts; every other byte must match.
+`GolfQr.LabelParity` checks the inline labels against the English device strings.
+The browser check also verifies primary agent TXT + CSV sharing, TXT-only sharing
+when the platform cannot share two files, and downloading the actual TXT bytes.
+
+The browser check also runs a local upgrade server using the pinned format-1
+service worker: the new worker replaces a cached old report while preserving
+the scanned fragment, without sending it in requests.

@@ -3772,3 +3772,31 @@ Host tests, synthetic data only:
   version;
 * a **cross-language round trip**: fixture → C++ encoder → the page's own JS decoder (run
   under `node`) → fields equal, and derived totals equal `GolfStats`.
+
+### 49.7 The page matches the full report (owner feedback 2026-10-31)
+
+The first version dropped most of the Wi-Fi report, including the agent file. The scanned page
+must carry the **same detail as `/round.html` and `/round.txt`**.
+
+* **Agent file:** Share's primary file is `scorecard-round.txt`, the same content as the
+  device's `/round.txt` (`GolfExportFormat::Text`), including its dictionary, summary,
+  hole-by-hole and worst-holes sections. The CSV is still offered alongside it. The JS
+  formatter reuses the same label text as `GolfExportStrings`/`english.yaml`.
+  For multiple players, one file contains a complete report per enabled player in original
+  slot order, with clear player separators; a single-player file has no separator.
+* **Page:** shows everything `/round.html` shows:
+  - per player: score, to par, thru, front and back totals, long/short game, In 100,
+    Out 100, putts, one-putts, three-putts, penalty strokes, hazards, OB, fairways, GIR
+    and worst holes;
+  - per hole: par, SI, yards, In 100, Out 100, putts, strokes, FW, GIR and marks.
+  All of this is derived with the same formulas as `GolfStats`.
+* **Payload format 2:** first byte `2`, adding per-hole **yards** at 10 bits each, stored
+  once per distinct tee and referenced by each player. Target: a 4-tee, 4-player, 18-hole
+  round fits the version 20 ECC M link limit. If it does not, the encoder drops yards
+  (flag cleared) before giving up; the page then shows `—` and the text file omits them.
+  The page still reads format 1.
+* **Penalty event order** is not carried. Per-hole hazard and OB counts are; the text
+  file's events line lists those counts for each hole.
+* **Test:** for shared fixtures, the page's text output equals the C++ `Text` export byte
+  for byte, apart from the documented event-order difference, which is normalised in the
+  test. Derived figures equal `GolfStats`.
