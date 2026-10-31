@@ -123,6 +123,21 @@ bool golfDateFromTimestamp(const int64_t timestamp, const int16_t utcOffsetMinut
   return true;
 }
 
+bool golfDateFromLocalTimestamp(const int64_t timestamp, uint16_t& dateYmd) {
+  const time_t value = static_cast<time_t>(timestamp);
+  if (static_cast<int64_t>(value) != timestamp) return false;
+  tm calendar{};
+#if defined(_WIN32)
+  if (localtime_s(&calendar, &value) != 0) return false;
+#else
+  if (localtime_r(&value, &calendar) == nullptr) return false;
+#endif
+  const int year = calendar.tm_year + 1900;
+  if (year < 2020 || year > 2127) return false;
+  dateYmd = static_cast<uint16_t>(((year - 2000) << 9) | ((calendar.tm_mon + 1) << 5) | calendar.tm_mday);
+  return true;
+}
+
 bool golfRoundFilename(uint16_t roundSequence, const char* courseName, uint16_t collisionSuffix, char* output,
                        size_t outputSize) {
   if (output == nullptr || outputSize == 0 || roundSequence == 0 || roundSequence > 9999 || collisionSuffix == 1) {

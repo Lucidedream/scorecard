@@ -1,0 +1,5 @@
+add_executable(hal_clock_tests HalClockTest.cpp ${REPO_ROOT}/lib/hal/HalClock.cpp ${REPO_ROOT}/src/golf/GolfClock.cpp)
+target_include_directories(hal_clock_tests PRIVATE stubs ${REPO_ROOT}/lib/hal ${REPO_ROOT}/src/golf)
+target_compile_definitions(hal_clock_tests PRIVATE CROSSPOINT_GOLF=1 settimeofday=clockTestSettimeofday)
+target_link_libraries(hal_clock_tests PRIVATE GTest::gtest_main crosspoint_test_common)
+gtest_discover_tests(hal_clock_tests)

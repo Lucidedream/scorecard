@@ -10,7 +10,6 @@
 #include <cstring>
 #include <ctime>
 
-#include "CrossPointSettings.h"
 #include "GolfCsv.h"
 #include "GolfDirectoryScan.h"
 #include "GolfEditSession.h"
@@ -1085,8 +1084,7 @@ RoundArchiveResult RoundArchive::archive(const GolfRound& source, char* committe
 
   scratch->round = source;
   scratch->round.dateYmd = 0;
-  const int16_t utcOffsetMinutes = static_cast<int16_t>(static_cast<int16_t>(SETTINGS.clockUtcOffsetQ) - 48) * 15;
-  golfDateFromTimestamp(static_cast<int64_t>(time(nullptr)), utcOffsetMinutes, scratch->round.dateYmd);
+  golfDateFromLocalTimestamp(static_cast<int64_t>(time(nullptr)), scratch->round.dateYmd);
   scratch->validation = validateGolfRound(scratch->round);
   if (!scratch->validation.valid || !archiveStringsValid(scratch->round)) {
     LOG_ERR("GOLF", "Refused to archive invalid round");

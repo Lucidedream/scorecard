@@ -13,6 +13,8 @@ bool golfParseDate(const char* date, uint16_t& dateYmd);
 // Converts a system-clock Unix timestamp to the packed local calendar date used
 // on disk. Years before 2020 are treated as an unset clock.
 bool golfDateFromTimestamp(int64_t timestamp, int16_t utcOffsetMinutes, uint16_t& dateYmd);
+// Uses the process timezone (including DST) configured by the clock settings.
+bool golfDateFromLocalTimestamp(int64_t timestamp, uint16_t& dateYmd);
 bool golfRoundFilename(uint16_t roundSequence, const char* courseName, uint16_t collisionSuffix, char* output,
                        size_t outputSize);
 

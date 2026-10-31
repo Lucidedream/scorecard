@@ -3,6 +3,7 @@
 #include <Logging.h>
 #include <WiFi.h>
 #include <esp_sntp.h>
+#include <sys/time.h>
 #include <time.h>
 
 HalClock halClock;  // Singleton instance
@@ -27,6 +28,22 @@ time_t epochFromUtc(const Rtc::DateTime& dt) {
   return static_cast<time_t>(days) * 86400 + dt.hour * 3600L + dt.minute * 60L + dt.second;
 }
 }  // namespace
+
+bool HalClock::seedSystemTime(const bool hasBeenSynced) {
+  if (!hasBeenSynced || !_available) return false;
+  Rtc::DateTime dt;
+  if (!_sdkRtc.now(dt)) {
+    LOG_ERR("CLK", "Failed to read RTC for system clock");
+    return false;
+  }
+  const timeval now{epochFromUtc(dt), 0};
+  if (settimeofday(&now, nullptr) != 0) {
+    LOG_ERR("CLK", "Failed to seed system clock from RTC");
+    return false;
+  }
+  LOG_INF("CLK", "System clock seeded from RTC UTC epoch %lld", static_cast<long long>(now.tv_sec));
+  return true;
+}
 
 void HalClock::setTimezone(const char* posixTz) {
   setenv("TZ", posixTz && posixTz[0] != '\0' ? posixTz : "UTC0", 1);

@@ -22,6 +22,10 @@ class HalClock {
   // Call after BoardConfig has selected the active device.
   void begin();
 
+  // Seed the POSIX system clock from a previously synced RTC. Call after settings load.
+  // An unavailable/unsynced RTC or failed read leaves the system clock untouched.
+  bool seedSystemTime(bool hasBeenSynced);
+
   // True if an RTC is present on this device
   bool isAvailable() const { return _available; }
 

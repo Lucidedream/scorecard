@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <cstdlib>
 #include <cstring>
+#include <ctime>
+#include <string>
 
 #include "GolfArchiveMarker.h"
 #include "GolfPaths.h"
@@ -77,4 +80,52 @@ TEST(GolfArchiveMarker, StateCarryingMarkerIsRecognisedAsArchived) {
   EXPECT_STREQ(golfArchivedFilename(marker), "round-0001-pebble-beach.json");
   clearGolfArchiveMarker(marker);
   EXPECT_FALSE(isGolfArchiveMarked(marker));
+}
+
+namespace {
+class GolfLocalDate : public testing::Test {
+  std::string saved;
+  bool hadTimezone = false;
+
+ protected:
+  void SetUp() override {
+    const char* timezone = getenv("TZ");
+    hadTimezone = timezone != nullptr;
+    if (timezone) saved = timezone;
+  }
+  void TearDown() override {
+    if (hadTimezone)
+      setenv("TZ", saved.c_str(), 1);
+    else
+      unsetenv("TZ");
+    tzset();
+  }
+  void expectDate(const char* timezone, const int64_t epoch, const char* expected) {
+    setenv("TZ", timezone, 1);
+    tzset();
+    uint16_t date = 0;
+    ASSERT_TRUE(golfDateFromLocalTimestamp(epoch, date));
+    char formatted[GOLF_DATE_BUFFER_SIZE];
+    ASSERT_TRUE(golfFormatDate(date, formatted, sizeof(formatted)));
+    EXPECT_STREQ(formatted, expected);
+  }
+};
+}  // namespace
+
+TEST_F(GolfLocalDate, UsesConfiguredTimezoneAcrossMidnight) {
+  expectDate("UTC-8", 1793464245, "2026-11-01");
+  expectDate("UTC12", 1793464245, "2026-10-31");
+}
+
+TEST_F(GolfLocalDate, AppliesDstInsteadOfLegacyFixedOffset) {
+  expectDate("EST5EDT,M3.2.0,M11.1.0", 1782880200, "2026-07-01");
+  expectDate("EST5EDT,M3.2.0,M11.1.0", 1767241800, "2025-12-31");
+}
+
+TEST_F(GolfLocalDate, UnsetSystemClockHasNoDate) {
+  setenv("TZ", "UTC0", 1);
+  tzset();
+  uint16_t date = 0x1234;
+  EXPECT_FALSE(golfDateFromLocalTimestamp(0, date));
+  EXPECT_EQ(date, 0x1234);
 }
