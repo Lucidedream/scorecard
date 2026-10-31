@@ -3681,3 +3681,94 @@ Host tests, synthetic only:
 * Home showing Resume edit.
 
 Every existing live-play test must still pass, unchanged.
+
+## 49. One-scan round export: the round inside a QR code (v8)
+
+*Owner decision 2026-10-31.* Export today takes two QR scans and moves the phone onto the
+device's Wi-Fi. **Send** now shows one QR code that carries the whole round. The iPhone camera
+opens a static report page that decodes it locally. The Wi-Fi export stays as a fallback.
+
+### 49.1 The flow
+
+* **Send** (Round menu, Round summary, History round menu) opens the **QR page** first:
+  title `tr(STR_GOLF_SCAN_TO_SEND)`, the course and date, and one large QR code.
+* The existing Wi-Fi export pages follow it: on the X4 Pro swipe left, on the X4 press ▶. A
+  small hint, `tr(STR_GOLF_WIFI_EXPORT_HINT)`, names them. Back leaves as today.
+* The Wi-Fi server, and the access point, start **only** when those pages open, not for
+  the QR page, so a one-scan send uses no radio.
+* If the payload does not fit (49.3), Send opens the Wi-Fi pages directly.
+
+### 49.2 The link
+
+`https://lucidedream.github.io/scorecard/r/#<payload>`, where `<payload>` is base64url
+without padding. Everything after `#` stays on the phone: browsers do not send fragments to
+servers. No analytics, no external scripts and no network request carries round data.
+The base URL is a single constant.
+
+### 49.3 Payload format v1
+
+Binary, versioned by its first byte (`1`), packed, then base64url. It is documented
+byte-for-byte in `docs/golf/qr-export-format.md`.
+
+Contents:
+* date, hole count, per-hole par (and SI when present);
+* the course name, the nine names;
+* per enabled player:
+  - name and tee;
+  - per-hole In 100, Out 100 and putts;
+  - hazard and OB counts;
+  - the three-state fairway (§46.1);
+  - the greenside bunker bit.
+
+Also included: compact flags (in-progress/archived, recorded/repaired provenance), each
+player's original slot, and the round's nine indices. Nine **names** are resolved on the
+device at encode time (`CourseStore::findByName`) and written to the payload; if the course
+is unavailable they are omitted and the page shows the hole numbers only. Yardages and
+penalty event detail are not carried: the CSV keeps its columns with those cells blank.
+A summary-only History row (no hole data) goes straight to the Wi-Fi pages.
+
+Rules:
+* Values that fit a nibble use a nibble, with an escape for larger counts.
+* Strings are UTF-8 with a length prefix.
+* Totals and statistics are **not** stored; the page derives them with the same formulas
+  as `GolfStats`.
+* Target: a full 18-hole round with 4 players under 480 bytes before base64url.
+* The encoder is pure and host-tested. It writes into a fixed buffer and returns false when
+  the link would exceed the QR capacity.
+
+### 49.4 The QR code
+
+`GolfQrCode` grows from version 5 to **version 20, ECC M** (byte mode, 666 bytes), and picks
+the smallest version that fits. Workspace is allocated with `makeUniqueNoThrow` on entering
+the QR page and freed on leaving; the small Wi-Fi codes keep working unchanged. Draw it
+at the largest whole-pixel module size that fits the body with a 4-module quiet zone, with no
+dithering, using a full refresh so scanning sees maximum contrast.
+
+### 49.5 The report page
+
+A single self-contained static page at `site/r/index.html` (no external fonts, scripts or
+trackers), plus a web manifest and a service worker, so it works offline after the
+first visit. It decodes the fragment and shows:
+* course, date, nines;
+* each player's score, to-par and hole-by-hole table (par, strokes, putts, marks);
+* fairways and greens in regulation, with `—` for a hole with no fairway answer.
+
+It looks like the current phone report and reads well on an iPhone in light and dark.
+
+**Share** uses the Web Share API, offering a text summary and a CSV file in the same
+columns as `/round.csv`; if file sharing is unavailable, it falls back to copying the
+text. An empty or invalid fragment shows a short, plain message.
+
+Publishing is GitHub Pages from `site/`. Enabling Pages is an owner-approved step done at
+merge time, not by a worker.
+
+### 49.6 Tests
+
+Host tests, synthetic data only:
+* encoder size bound for 4 players and 18 holes, including long names;
+* escape values, the three fairway states, nine-hole rounds;
+* over-capacity returns false;
+* QR version selection, and a module-matrix check against a reference vector for a large
+  version;
+* a **cross-language round trip**: fixture → C++ encoder → the page's own JS decoder (run
+  under `node`) → fields equal, and derived totals equal `GolfStats`.
