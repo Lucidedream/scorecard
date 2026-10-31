@@ -3800,3 +3800,18 @@ must carry the **same detail as `/round.html` and `/round.txt`**.
 * **Test:** for shared fixtures, the page's text output equals the C++ `Text` export byte
   for byte, apart from the documented event-order difference, which is normalised in the
   test. Derived figures equal `GolfStats`.
+
+### 49.8 Undated rounds on the report page (owner 2026-10-31)
+
+A round's date comes from the device clock at archive time, and it is blank when the clock
+was never synced.
+
+* When the payload has no date, the page shows a **Date** field (`<input type="date">`)
+  defaulting to the phone's local today, editable. The header, the text file and the CSV use
+  it. It is marked as entered on the phone: the text file's date line reads
+  `<date> (set on phone)`. A round that has a device date shows it read-only, with no
+  field.
+* Shared filenames carry the date when known: `scorecard-round-YYYY-MM-DD.txt` and `.csv`.
+* The chosen date lives only on the page; it is not written back to the device.
+* The byte-for-byte text test still applies to rounds with a device date. Add a test for
+  the undated path.

@@ -54,3 +54,25 @@ for(const invalid of ['', '#', 'abc=', '!!!!','A','_w'])assert.throws(()=>api.de
 const raw=Buffer.from(fixture(1,9).link.split('#')[1],'base64url');raw[0]=3;assert.throws(()=>api.decode(raw.toString('base64url')));
 assert(!/https?:\/\//.test(source));assert(!/innerHTML|document\.write/.test(source));
 console.log('PASS: format 1/2, unique/shared tees, yardage fallback, all GolfStats aggregates, byte-for-byte Text export, labels, malformed input and CSV columns.');
+// Undated rounds use a phone-local, editable date without changing their payload.
+const undatedFixture=fixture(1,9,'unknown'),undated=api.decode(undatedFixture.link.split('#')[1]);
+const originalPackedDate=undated.dateYmd;
+const localClock={getFullYear:()=>2026,getMonth:()=>9,getDate:()=>31,toISOString:()=>{throw Error('Use the local date, not UTC');}};
+assert.equal(api.localToday(localClock),'2026-10-31');
+assert(api.setPhoneDate(undated,api.localToday(localClock)));
+assert.equal(api.date(undated),'2026-10-31');assert.equal(api.dateLabel(undated),'2026-10-31 (set on phone)');
+assert(api.text(undated,undated.players[0]).includes('Date: 2026-10-31 (set on phone)\n'));
+assert(api.csv(undated).includes(',"2026-10-31",'));
+assert.equal(api.filename(undated,'txt'),'scorecard-round-2026-10-31.txt');
+assert.equal(api.filename(undated,'csv'),'scorecard-round-2026-10-31.csv');
+assert(api.setPhoneDate(undated,'2024-02-29'));
+assert.equal(api.date(undated),'2024-02-29');assert(api.agentText(undated).includes('Date: 2024-02-29 (set on phone)\n'));
+assert(api.csv(undated).includes(',"2024-02-29",'));assert.equal(api.filename(undated,'txt'),'scorecard-round-2024-02-29.txt');
+for(const invalid of ['','2025-02-29','2026-13-01','2026-04-31','0000-01-01','2026-1-01'])assert.equal(api.setPhoneDate(undated,invalid),false);
+assert.equal(api.date(undated),'2024-02-29');assert.equal(undated.dateYmd,originalPackedDate);
+assert.equal(api.decode(undatedFixture.link.split('#')[1]).dateYmd,0);
+const dated=api.decode(fixture(1,9).link.split('#')[1]);
+assert.equal(api.setPhoneDate(dated,'2024-02-29'),false);assert.equal(api.dateLabel(dated),'2026-10-31');
+assert.equal(api.filename(dated,'txt'),'scorecard-round-2026-10-31.txt');
+assert(!api.text(dated,dated.players[0]).includes('(set on phone)'));
+console.log('PASS: undated local date default/edit, phone provenance, text/CSV dates, dated filenames and immutable device dates/payload.');

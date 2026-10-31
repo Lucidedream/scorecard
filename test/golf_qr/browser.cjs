@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),cp=require('node:child_process'),fs=r
 (async()=>{
  const fixture=JSON.parse(cp.execFileSync(process.argv[2] || 'build/test/golf_qr/golf_qr_fixture',['4','18'],{encoding:'utf8'}));
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true});
- const context=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,permissions:['clipboard-read','clipboard-write'],colorScheme:'light'});
+ const context=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,permissions:['clipboard-read','clipboard-write'],colorScheme:'light',timezoneId:'Pacific/Honolulu'});
  const base=process.argv[3] || 'http://127.0.0.1:8768/r/';
  const artifacts=process.env.QR_ARTIFACTS || '/tmp/golf-qr-artifacts';
  const page=await context.newPage(),errors=[],requests=[];
@@ -12,6 +12,7 @@ const assert=require('node:assert/strict'),cp=require('node:child_process'),fs=r
  await page.waitForFunction(()=>document.querySelectorAll('section').length===4);
  assert.equal(await page.locator('#course').textContent(),fixture.round.course);
  assert.equal(await page.locator('tbody tr').count(),72);
+ assert.equal(await page.locator('input[type=date]').count(),0);
  assert(await page.locator('tbody td').allTextContents().then(a=>a.includes('—')));
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.reload();
  await page.waitForFunction(()=>navigator.serviceWorker.controller!==null);
@@ -20,15 +21,15 @@ const assert=require('node:assert/strict'),cp=require('node:child_process'),fs=r
  assert((await page.evaluate(()=>navigator.clipboard.readText())).includes(fixture.round.course));
  await page.evaluate(()=>{navigator.canShare=()=>true;navigator.share=async data=>{window.testShared={text:data.text,files:await Promise.all(data.files.map(async file=>({name:file.name,content:await file.text()})))};};});
  await page.locator('#share').click();await page.waitForFunction(()=>document.getElementById('share-status').textContent==='Shared');
- const shared=await page.evaluate(()=>window.testShared);assert.equal(shared.files[0].name,'scorecard-round.txt');assert.equal(shared.files[1].name,'scorecard-round.csv');assert(shared.files[1].content.startsWith('course,player,player_slot,'));
+ const shared=await page.evaluate(()=>window.testShared);assert.equal(shared.files[0].name,'scorecard-round-2026-10-31.txt');assert.equal(shared.files[1].name,'scorecard-round-2026-10-31.csv');assert(shared.files[1].content.startsWith('course,player,player_slot,'));
  const agent=await page.evaluate(()=>ScorecardReport.agentText(ScorecardReport.decode(location.hash)));
  assert.equal(shared.files[0].content,agent);assert(agent.includes('=== Player 4 of 4:'));
  for(const label of ['Front 9 gross','Back 9 gross','Worst holes','Short game excluding putts','Outside 100 yards','One-putt holes','Three-plus-putt holes','Penalty strokes','Hazards (+1)','Out of bounds (+2)','Stroke index','Yards'])assert((await page.locator('#report').textContent()).includes(label),label);
  const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('link',{name:'Download for your agent (.txt)'}).click()]);
- assert.equal(download.suggestedFilename(),'scorecard-round.txt');const downloaded=fs.readFileSync(await download.path(),'utf8');assert.equal(downloaded,agent);
+ assert.equal(download.suggestedFilename(),'scorecard-round-2026-10-31.txt');const downloaded=fs.readFileSync(await download.path(),'utf8');assert.equal(downloaded,agent);
  await page.evaluate(()=>navigator.canShare=({files})=>files.length===1&&files[0].name.endsWith('.txt'));
  await page.locator('#share').click();await page.waitForFunction(()=>window.testShared.files.length===1);
- assert.equal(await page.evaluate(()=>window.testShared.files[0].name),'scorecard-round.txt');
+ assert.equal(await page.evaluate(()=>window.testShared.files[0].name),'scorecard-round-2026-10-31.txt');
  await page.evaluate(()=>navigator.share=async()=>{throw new DOMException('Unsupported','NotSupportedError')});
  await page.locator('#share').click();await page.waitForFunction(()=>document.getElementById('share-status').textContent==='Summary copied');
  fs.mkdirSync(artifacts,{recursive:true});await page.screenshot({path:artifacts+'/report-light.png',fullPage:true});
@@ -36,6 +37,26 @@ const assert=require('node:assert/strict'),cp=require('node:child_process'),fs=r
  await context.setOffline(true);await page.reload();await page.waitForFunction(()=>document.querySelectorAll('section').length===4);
  await page.evaluate(()=>location.hash='bad');await page.waitForFunction(()=>document.getElementById('report').textContent.includes('invalid'));
  await page.evaluate(()=>location.hash='');await page.waitForFunction(()=>document.getElementById('report').textContent.includes('Scan a round'));
+ // An unsynced device date defaults to local today, not the UTC calendar date.
+ await context.setOffline(false);await page.clock.setFixedTime(new Date('2026-11-01T01:00:00Z'));
+ const undated=JSON.parse(cp.execFileSync(process.argv[2] || 'build/test/golf_qr/golf_qr_fixture',['1','9','unknown'],{encoding:'utf8'}));
+ const undatedUrl=base+'#'+undated.link.split('#')[1];
+ await page.goto(undatedUrl);await page.waitForSelector('input[type=date]');
+ assert.equal(await page.getByLabel('Date (set on phone)').inputValue(),'2026-10-31');
+ assert((await page.locator('#details').textContent()).includes('2026-10-31 (set on phone)'));
+ await page.getByLabel('Date (set on phone)').fill('2024-02-29');
+ await page.getByLabel('Date (set on phone)').dispatchEvent('change');
+ assert((await page.locator('#details').textContent()).includes('2024-02-29 (set on phone)'));
+ assert.equal(await page.getByRole('link',{name:'Download for your agent (.txt)'}).getAttribute('download'),'scorecard-round-2024-02-29.txt');
+ await page.evaluate(()=>{navigator.canShare=()=>true;navigator.share=async data=>{window.testShared={files:await Promise.all(data.files.map(async file=>({name:file.name,content:await file.text()})))};};});
+ await page.locator('#share').click();await page.waitForFunction(()=>window.testShared?.files[0].name==='scorecard-round-2024-02-29.txt');
+ const phoneShared=await page.evaluate(()=>window.testShared.files);
+ assert(phoneShared[0].content.includes('Date: 2024-02-29 (set on phone)\n'));
+ assert.equal(phoneShared[1].name,'scorecard-round-2024-02-29.csv');assert(phoneShared[1].content.includes(',"2024-02-29",'));
+ assert.equal(page.url(),undatedUrl);assert.equal(await page.evaluate(()=>ScorecardReport.decode(location.hash).dateYmd),0);
+ await page.reload();await page.waitForSelector('input[type=date]');
+ assert.equal(await page.getByLabel('Date (set on phone)').inputValue(),'2026-10-31');
+ console.log('PASS: undated local-today date field, leap-day edit, header/TXT/CSV dates and provenance, dated files, unchanged fragment, page-only lifetime.');
  assert.deepEqual(errors,[]);assert(requests.every(url=>!url.includes('#')&&!url.includes('?')));
  assert(requests.every(url=>url.startsWith(base)));
  console.log('PASS: 390px light/dark, 4 players, full fields, agent TXT and CSV share/download, TXT-only compatibility, clipboard fallback, offline reload, invalid/empty states; no round-bearing requests or JS errors.');
