@@ -12,7 +12,7 @@ golfui::FooterLabels GolfUiListActivity::golfFooterLabels() const {
 
 void GolfUiListActivity::syncListViewport(UiScreen& screen, freeink::ui::ListProps& props, const bool hasSubtitle) {
   if (!mappedInput.hasTouch() && props.rowHeight <= 0) {
-    const auto& metrics = GUI.getMetrics();
+    const auto& metrics = UITheme::getInstance().getMetrics();
     props.rowHeight = static_cast<int16_t>(hasSubtitle ? metrics.listWithSubtitleRowHeight : metrics.listRowHeight);
   }
   UiListActivity::syncListViewport(screen, props);
