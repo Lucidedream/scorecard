@@ -24,6 +24,10 @@ class HalStorage {
   HalStorage();
   bool begin();
   bool ready() const;
+  // Call only after all file users have stopped; open HalFiles become invalid.
+  // Deep-sleep wake resets the MCU and remounts storage through begin().
+  // SPI boards need no shutdown because their sleep path handles card power.
+  void prepareForDeepSleep();
   // USB Drive exclusively owns the SD card while active. Callers must stop
   // all filesystem work before beginUsbDrive(), then reboot after endUsbDrive().
   bool beginUsbDrive();

@@ -15,6 +15,9 @@ void HalFrontlight::begin(const uint8_t brightness, const uint8_t warmth, const 
   if (!manager.present()) return;
 
 #if FREEINK_CAP_FRONTLIGHT
+#ifdef FREEINK_FRONTLIGHT_LS
+  manager.releaseOnWake();
+#else
   const auto& fl = BoardConfig::ACTIVE.frontlight;
   if (!fl.viaPm1Pwm && !BoardConfig::hasI2cFrontlight()) {
     // Pad holds survive the deep-sleep reset and block LEDC output until released.
@@ -23,6 +26,7 @@ void HalFrontlight::begin(const uint8_t brightness, const uint8_t warmth, const 
       gpio_hold_dis(static_cast<gpio_num_t>(pin));
     }
   }
+#endif
 #endif
   manager.begin();
   begun = true;
@@ -41,6 +45,14 @@ void HalFrontlight::prepareForDeepSleep() {
   // Zero both duties and release the SDK's RC_FAST sleep request before stopping PWM.
   manager.setBrightness(0);
   lit = false;
+#ifdef FREEINK_FRONTLIGHT_LS
+  // The SDK parks initialized active-high LEDC lights; retain the fallback for
+  // early sleep before begin() and active-low lights.
+  if (begun && fl.activeHigh) {
+    manager.park();
+    return;
+  }
+#endif
   const uint32_t offLevel = fl.activeHigh ? 0 : 1;
 #ifdef FREEINK_FRONTLIGHT_LS
   uint8_t channel = 0;
