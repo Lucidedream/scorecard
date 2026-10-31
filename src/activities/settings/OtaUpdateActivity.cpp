@@ -1,3 +1,4 @@
+#if !CROSSPOINT_GOLF
 #include "OtaUpdateActivity.h"
 
 #include <GfxRenderer.h>
@@ -238,3 +239,5 @@ void OtaUpdateActivity::loop() {
     ESP.restart();
   }
 }
+
+#endif  // !CROSSPOINT_GOLF
