@@ -219,7 +219,7 @@ TEST(GolfQrTest, DeterministicAndRejectsOverCapacity) {
   EXPECT_TRUE(golfqr::module(one, 0, 0));
   EXPECT_TRUE(golfqr::module(one, 3, 3));
   EXPECT_FALSE(golfqr::module(one, 1, 1));
-  EXPECT_FALSE(golfqr::encode(one, workspace, std::string(85, 'a').c_str()));
+  EXPECT_FALSE(golfqr::encode(one, workspace, std::string(667, 'a').c_str()));
 }
 
 TEST(GolfQrTest, MatchesPinnedRicmooVersionFiveMediumVectors) {
@@ -228,10 +228,10 @@ TEST(GolfQrTest, MatchesPinnedRicmooVersionFiveMediumVectors) {
   golfqr::Code code{};
   golfqr::Workspace workspace{};
   for (unsigned i = 0; i < 2; ++i) {
-    ASSERT_TRUE(golfqr::encode(code, workspace, payloads[i]));
+    ASSERT_TRUE(golfqr::encode(code, workspace, payloads[i], 5));
     uint32_t hash = 2166136261u;
-    for (uint8_t y = 0; y < golfqr::SIZE; ++y)
-      for (uint8_t x = 0; x < golfqr::SIZE; ++x) hash = (hash ^ golfqr::module(code, x, y)) * 16777619u;
+    for (uint8_t y = 0; y < code.size; ++y)
+      for (uint8_t x = 0; x < code.size; ++x) hash = (hash ^ golfqr::module(code, x, y)) * 16777619u;
     EXPECT_EQ(hash, hashes[i]);
   }
 }

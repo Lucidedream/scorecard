@@ -1,0 +1,7 @@
+target_sources(golf_export_test_support PRIVATE ${REPO_ROOT}/src/golf/GolfQrPayload.cpp)
+add_executable(golf_qr_tests GolfQrTest.cpp)
+target_compile_definitions(golf_qr_tests PRIVATE QR_REFERENCE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/version20-mask1.txt")
+target_link_libraries(golf_qr_tests PRIVATE golf_export_test_support GTest::gtest_main)
+gtest_discover_tests(golf_qr_tests)
+add_executable(golf_qr_fixture GolfQrFixture.cpp)
+target_link_libraries(golf_qr_fixture PRIVATE golf_export_test_support)

@@ -87,3 +87,4 @@ add_subdirectory(golf_catalog)
 
 add_subdirectory(golf_archive)
 add_subdirectory(golf_edit)
+add_subdirectory(golf_qr)
