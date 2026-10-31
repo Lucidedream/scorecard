@@ -4,8 +4,19 @@
 
 #include <I18n.h>
 
+#include "components/UITheme.h"
+
 golfui::FooterLabels GolfUiListActivity::golfFooterLabels() const {
   return {tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_UP), tr(STR_DIR_DOWN)};
+}
+
+void GolfUiListActivity::syncListViewport(UiScreen& screen, freeink::ui::ListProps& props, const bool hasSubtitle) {
+  if (!mappedInput.hasTouch() && props.rowHeight <= 0) {
+    const auto& metrics = GUI.getMetrics();
+    props.rowHeight = static_cast<int16_t>(hasSubtitle ? metrics.listWithSubtitleRowHeight : metrics.listRowHeight);
+  }
+  UiListActivity::syncListViewport(screen, props);
+  props.partialTrailingRow = false;
 }
 
 bool GolfUiListActivity::handleButtons() {

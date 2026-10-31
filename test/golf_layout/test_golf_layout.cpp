@@ -2,6 +2,7 @@
 
 #include <array>
 
+#include "GolfListNav.h"
 #include "GolfPlayerSetupPolicy.h"
 #include "GolfUiLayout.h"
 
@@ -711,4 +712,31 @@ TEST(GolfPlayerCountTouch, DotHitRectsMeetHalfwayAndSelectEveryCount) {
   EXPECT_EQ(golfui::playerCountDotAt(layout, first.x - 1, first.y), 0);
   EXPECT_EQ(golfui::playerCountDotAt(layout, last.right(), last.y), 0);
   EXPECT_EQ(golfui::playerCountDotAt(layout, layout.next.x, layout.next.y), 0);
+}
+
+TEST(GolfWindowedNav, RequestsFollowSelectionAndPublishPageSize) {
+  freeink::ui::ListNav nav;
+  golfui::syncWindowedNav(nav, 20, 3);
+  EXPECT_EQ(nav.inputPageRows(), 3);
+  nav.requestSelection(9);
+  golfui::syncWindowedNav(nav, 20, 3);
+  EXPECT_GE(nav.top, 7);
+  EXPECT_LE(nav.top, 9);
+  nav.requestScroll(3);
+  const int before = nav.top;
+  golfui::syncWindowedNav(nav, 20, 3);
+  EXPECT_EQ(nav.top, before + 3);
+  EXPECT_EQ(nav.selected.load(), 9);
+}
+
+TEST(GolfWindowedNav, ShrinkingRowsClampsSelectionAndViewport) {
+  freeink::ui::ListNav nav;
+  nav.requestSelection(19);
+  golfui::syncWindowedNav(nav, 20, 3);
+  golfui::syncWindowedNav(nav, 2, 3);
+  EXPECT_EQ(nav.selected.load(), 1);
+  EXPECT_EQ(nav.top, 0);
+  golfui::syncWindowedNav(nav, 0, 0);
+  EXPECT_EQ(nav.inputPageRows(), 1);
+  EXPECT_EQ(nav.top, 0);
 }

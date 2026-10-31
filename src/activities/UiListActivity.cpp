@@ -2,6 +2,7 @@
 
 #include <GfxRenderer.h>
 #include <I18n.h>
+#include <Logging.h>
 
 #include <algorithm>
 
@@ -35,13 +36,7 @@ void UiListActivity::rowActionTrampoline(const fui::ActionEvent& event, void* us
 }
 
 void UiListActivity::onRowAction(const fui::ActionEvent& event) {
-  {
-    RenderLock lock(*this);
-    auto& n = activeNav();
-    n.selected = event.value;
-    n.follow(listCount());
-  }
-  // Activation may allocate and navigate; do not carry the render lock into it.
+  activeNav().requestSelection(event.value);
   if (event.longPress) {
     onRowLongPress(event.value);
     return;
@@ -74,14 +69,7 @@ bool UiListActivity::routeListTouch() {
 }
 
 void UiListActivity::moveSelectionTo(const int index) {
-  {
-    // The render task reads nav mid-build (syncToProps, layout feedback); a
-    // press landing during a render would otherwise tear selection/viewport.
-    RenderLock lock(*this);
-    auto& n = activeNav();
-    n.selected = index;
-    n.follow(listCount());
-  }
+  activeNav().requestSelection(index);
   requestUpdate();
 }
 
@@ -94,16 +82,11 @@ void UiListActivity::loop() {
   // off-screen) and button navigation pulls the view back to it.
   const auto swipe = mappedInput.wasSwipe();
   if (swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Down) {
-    bool moved = false;
-    {
-      // Same nav-vs-render race as moveSelectionTo: the render task writes
-      // pageRows/top mid-build, so read and mutate under one lock.
-      RenderLock lock(*this);
-      auto& n = activeNav();
-      const int delta = swipe == MappedInputManager::SwipeDir::Up ? n.pageRows() : -n.pageRows();
-      moved = n.scrollBy(delta, listCount());
-    }
-    if (moved) requestUpdate();
+    auto& n = activeNav();
+    const int delta = swipe == MappedInputManager::SwipeDir::Up ? n.inputPageRows() : -n.inputPageRows();
+    LOG_DBG("LIST", "%s swipe delta=%d count=%d", name.c_str(), delta, listCount());
+    n.requestScroll(delta);
+    requestUpdate();
     return;
   }
 
@@ -118,26 +101,35 @@ void UiListActivity::navigateButtons() {
       [this, count, &n] { moveSelectionTo(ButtonNavigator::previousIndex(n.selected, count)); });
   // Page by the rows the last build actually drew (pageRows), not the
   // fixed-height visibleRows estimate: with wrapped labels the estimate
-  // overshoots and rows between pages would never be shown.
+  // overshoots and rows between pages would never be shown. The measurement
+  // can be one build old while a refresh is in flight; the next layout's
+  // feedback corrects the viewport.
   buttonNavigator.onNextContinuous(
-      [this, count, &n] { moveSelectionTo(ButtonNavigator::nextPageIndex(n.selected, count, n.pageRows())); });
+      [this, count, &n] { moveSelectionTo(ButtonNavigator::nextPageIndex(n.selected, count, n.inputPageRows())); });
   buttonNavigator.onPreviousContinuous(
-      [this, count, &n] { moveSelectionTo(ButtonNavigator::previousPageIndex(n.selected, count, n.pageRows())); });
+      [this, count, &n] { moveSelectionTo(ButtonNavigator::previousPageIndex(n.selected, count, n.inputPageRows())); });
 }
 
-void UiListActivity::syncListViewport(UiScreen& screen, fui::ListProps& props, const bool hasSubtitle) {
-  int16_t rowHeight = props.rowHeight > 0 ? props.rowHeight : screen.theme().rowHeight;
-  if (!mappedInput.hasTouch() && props.rowHeight <= 0) {
-    // Non-touch hardware (X3/X4) keeps the original, denser per-theme row
-    // height instead of FreeInkUI's touch-target-sized default, so lists fit
-    // as many rows per screen as they did before the FreeInkUI migration.
-    // An explicit caller height wins when a screen derives rows from its safe
-    // content height. A label that must wrap grows only its own row.
-    const auto& metrics = UITheme::getInstance().getMetrics();
-    rowHeight = static_cast<int16_t>(hasSubtitle ? metrics.listWithSubtitleRowHeight : metrics.listRowHeight);
+void UiListActivity::syncListViewport(UiScreen& screen, fui::ListProps& props, const int selectionOffset) {
+  props.partialTrailingRow = true;
+  auto& n = activeNav();
+  const int prevTop = n.top;
+  const bool trusted = n.trusts(listCount());
+  const int drawn = n.drawnRows;
+
+  screen.syncListViewport(n, props, listCount(), selectionOffset);
+
+  // When the selection is already visible in the current viewport (based on
+  // the measured drawnRows rather than the unweighted visibleRows estimate),
+  // keep selection-follow anchored instead of jumping to top. Explicit swipe
+  // scrolling clears followPending and must retain its new viewport.
+  if (n.followPending && trusted && drawn > 0) {
+    const int sel = props.selectedIndex;
+    if (sel >= prevTop && sel < prevTop + drawn) {
+      n.top = prevTop;
+      props.topIndex = static_cast<uint16_t>(prevTop);
+    }
   }
-  props.rowHeight = rowHeight;
-  activeNav().syncToProps(screen.body(), rowHeight, screen.theme().listRowGap, listCount(), props);
 }
 
 void UiListActivity::drawChrome() {

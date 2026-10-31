@@ -1,5 +1,6 @@
 add_executable(golf_layout_tests
   test_golf_layout.cpp
+  ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp
 )
 
 target_include_directories(golf_layout_tests PRIVATE

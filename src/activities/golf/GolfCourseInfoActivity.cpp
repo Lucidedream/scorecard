@@ -1,4 +1,6 @@
 #include "GolfCourseInfoActivity.h"
+
+#include "GolfListNav.h"
 #if defined(CROSSPOINT_GOLF)
 #include <Arduino.h>
 #include <FreeInkUIIcon.h>
@@ -99,7 +101,7 @@ void GolfCourseInfoActivity::buildScreen(UiScreen& screen) {
   small.maxLines = 1;
   screen.target().text(screen.takeTop(32), facts, small);
   const auto strip = golfui::takeTileStrip(screen, static_cast<int16_t>(metrics.verticalSpacing));
-  nav.visibleRows = count;
+  golfui::syncWindowedNav(nav, count, count);
   for (uint8_t i = 0; i < count; ++i) {
     const bool play = i == playRow;
     golfui::drawTile(screen, golfui::tileCell(strip, count, i), ACTION_ROW, i, i == nav.selected,

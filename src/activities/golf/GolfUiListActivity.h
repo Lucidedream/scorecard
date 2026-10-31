@@ -9,6 +9,7 @@ class GolfUiListActivity : public UiListActivity {
                      bool wantsTouchLongPress = false)
       : UiListActivity(name, renderer, mappedInput, wantsTouchLongPress) {}
 
+  void syncListViewport(UiScreen& screen, freeink::ui::ListProps& props, bool hasSubtitle = false);
   bool handleButtons() override;
   void drawFooter() override;
   virtual bool keepTouchFooter() const { return false; }

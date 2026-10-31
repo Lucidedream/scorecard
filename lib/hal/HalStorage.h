@@ -24,9 +24,10 @@ class HalStorage {
   HalStorage();
   bool begin();
   bool ready() const;
-  // Call only after all file users have stopped; open HalFiles become invalid.
-  // Deep-sleep wake resets the MCU and remounts storage through begin().
-  // SPI boards need no shutdown because their sleep path handles card power.
+  // Stop the SD card for deep sleep: unmount, stop the SDMMC host, and release
+  // the bus pads (no-op on SPI boards). Call only after all file users have
+  // stopped; open HalFiles become invalid. A deep-sleep wake resets the MCU and
+  // mounts storage again through begin().
   void prepareForDeepSleep();
   // USB Drive exclusively owns the SD card while active. Callers must stop
   // all filesystem work before beginUsbDrive(), then reboot after endUsbDrive().
@@ -34,6 +35,7 @@ class HalStorage {
   bool disconnectUsbDriveHost();
   void endUsbDrive();
   UsbDriveState usbDriveState() const;
+  bool usbDriveHostSuspended() const;
   std::vector<String> listFiles(const char* path = "/", int maxFiles = 200);
   // Read the entire file at `path` into a String. Returns empty string on failure.
   String readFile(const char* path);
@@ -99,6 +101,7 @@ class HalFile : public Print {
   size_t size();
   size_t fileSize();
   uint64_t fileSize64();
+  uint32_t modificationTime();
   bool seek(size_t pos);
   bool seek64(uint64_t pos);
   bool seekCur(int64_t offset);

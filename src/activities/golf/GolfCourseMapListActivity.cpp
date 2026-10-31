@@ -1,5 +1,7 @@
 #include "GolfCourseMapListActivity.h"
 
+#include "GolfListNav.h"
+
 #if defined(CROSSPOINT_GOLF)
 
 #include <Arduino.h>
@@ -121,14 +123,7 @@ void GolfCourseMapListActivity::buildScreen(UiScreen& screen) {
   listProps.rowHeight = 96;
   const auto body = screen.body();
   const int visible = golfui::courseCardsPerPage(body);
-  nav.visibleRows = visible;
-  if (nav.followOnBuild) {
-    nav.follow(listCount());
-    nav.followOnBuild = false;
-  }
-  nav.scrollBy(0, listCount());
-  nav.drawnRows = visible;
-  nav.followPending = false;
+  golfui::syncWindowedNav(nav, listCount(), visible);
   for (int offset = 0; offset < visible && nav.top + offset < listCount(); ++offset) {
     const int row = nav.top + offset;
     if (row >= courseCount) {

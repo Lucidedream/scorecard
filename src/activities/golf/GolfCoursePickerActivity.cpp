@@ -1,4 +1,6 @@
 #include "GolfCoursePickerActivity.h"
+
+#include "GolfListNav.h"
 #if defined(CROSSPOINT_GOLF)
 #include <Arduino.h>
 #include <FreeInkUIIcon.h>
@@ -275,8 +277,8 @@ bool GolfCoursePickerActivity::handleCustomInput() {
   if (!delta) return false;
   const int pages = golfui::pageCount(listCount() - 1, regionPageSize);
   if (!pages) return false;
-  moveSelectionTo(((golfui::maxValue(nav.selected - 1, 0) / regionPageSize + pages + delta) % pages) * regionPageSize +
-                  1);
+  moveSelectionTo(
+      ((golfui::maxValue(nav.selected.load() - 1, 0) / regionPageSize + pages + delta) % pages) * regionPageSize + 1);
   return true;
 }
 void GolfCoursePickerActivity::fillRow(uint8_t slot, uint16_t absolute) {
@@ -331,7 +333,7 @@ void GolfCoursePickerActivity::buildScreen(UiScreen& screen) {
   if (nav.selected < 0 || nav.selected >= listCount()) nav.reset();
   if (level == Level::Hub) {
     const auto strip = golfui::takeTileStrip(screen, static_cast<int16_t>(metrics.verticalSpacing));
-    nav.visibleRows = listCount();
+    golfui::syncWindowedNav(nav, listCount(), listCount());
     for (int i = 0; i < listCount(); ++i) {
       const bool recentTile = recentCount && i == 0;
       const bool ownerTile = i == (recentCount ? 1 : 0);
@@ -366,8 +368,8 @@ void GolfCoursePickerActivity::buildScreen(UiScreen& screen) {
     const auto grid = screen.body();
     const uint8_t gridRows = golfui::regionRowsPerPage(grid.height);
     regionPageSize = gridRows * 2;
-    const int page = golfui::maxValue(nav.selected - 1, 0) / regionPageSize;
-    nav.visibleRows = regionPageSize + 1;
+    const int page = golfui::maxValue(nav.selected.load() - 1, 0) / regionPageSize;
+    golfui::syncWindowedNav(nav, listCount(), regionPageSize + 1);
     for (int i = 0; i < regionPageSize && page * regionPageSize + i + 1 < listCount(); ++i) {
       const int row = page * regionPageSize + i + 1;
       const auto& region = scratch->catalog.regions[row - 1];
@@ -414,13 +416,7 @@ void GolfCoursePickerActivity::buildScreen(UiScreen& screen) {
     }
   }
   const auto body = screen.body();
-  nav.visibleRows = golfui::courseCardsPerPage(body);
-  if (nav.followOnBuild) {
-    nav.follow(listCount());
-    nav.followOnBuild = false;
-  }
-  nav.drawnRows = nav.visibleRows;
-  nav.followPending = false;
+  golfui::syncWindowedNav(nav, listCount(), golfui::courseCardsPerPage(body));
   const int first = hasSort() ? golfui::maxValue(nav.top, 1) : nav.top;
   for (int offset = 0; offset < nav.visibleRows && first + offset < listCount(); ++offset) {
     fillRow(offset, first + offset);
@@ -482,7 +478,7 @@ void GolfCoursePickerActivity::openMyCourses(bool finishOnReturn) {
   }
   auto saved = context(initial.level == Level::MyCourses ? initial.selected : 0);
   saved.level = Level::MyCourses;
-  saved.parentSelected = initial.level == Level::MyCourses ? initial.parentSelected : nav.selected;
+  saved.parentSelected = initial.level == Level::MyCourses ? initial.parentSelected : nav.selected.load();
   saved.skipHub = finishOnReturn;
   list->setReturnContext(saved);
   if (reopenInfo) list->restoreInfo(infoFile, infoRow);
