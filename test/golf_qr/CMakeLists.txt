@@ -5,3 +5,5 @@ target_link_libraries(golf_qr_tests PRIVATE golf_export_test_support GTest::gtes
 gtest_discover_tests(golf_qr_tests)
 add_executable(golf_qr_fixture GolfQrFixture.cpp)
 target_link_libraries(golf_qr_fixture PRIVATE golf_export_test_support)
+find_program(NODE_EXECUTABLE node REQUIRED)
+add_test(NAME GolfQr.CrossLanguageRoundTrip COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/roundtrip.cjs $<TARGET_FILE:golf_qr_fixture> ${REPO_ROOT}/site/r/index.html)
