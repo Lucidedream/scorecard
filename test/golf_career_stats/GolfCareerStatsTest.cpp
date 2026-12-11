@@ -28,17 +28,77 @@ void playHole(GolfRound& round, const uint8_t hole, const uint8_t strokes, const
   s.putts[hole] = putts;
 }
 
+void fillMissing(GolfRound& round, const uint8_t par, const uint8_t strokes) {
+  for (uint8_t hole = 0; hole < round.holeCount; ++hole) {
+    if (round.players[0].score.in100[hole] == 0 && round.players[0].score.out100[hole] == 0) {
+      round.par[hole] = par;
+      playHole(round, hole, strokes);
+    }
+  }
+}
+
+void expectTalliesEqual(const GolfCareerTally& actual, const GolfCareerTally& expected) {
+  EXPECT_EQ(actual.rounds, expected.rounds);
+  EXPECT_EQ(actual.parRounds, expected.parRounds);
+  EXPECT_EQ(actual.strokes, expected.strokes);
+  EXPECT_EQ(actual.parTotal, expected.parTotal);
+  EXPECT_EQ(actual.toParTotal, expected.toParTotal);
+  for (uint8_t i = 0; i < 6; ++i) EXPECT_EQ(actual.dist[i], expected.dist[i]);
+  for (uint8_t i = 0; i < 3; ++i) {
+    EXPECT_EQ(actual.parStrokes[i], expected.parStrokes[i]);
+    EXPECT_EQ(actual.parHoles[i], expected.parHoles[i]);
+  }
+  EXPECT_EQ(actual.scrambles, expected.scrambles);
+  EXPECT_EQ(actual.scrambleChances, expected.scrambleChances);
+  EXPECT_EQ(actual.sandSaves, expected.sandSaves);
+  EXPECT_EQ(actual.sandSaveChances, expected.sandSaveChances);
+  EXPECT_EQ(actual.puttsOnGir, expected.puttsOnGir);
+  EXPECT_EQ(actual.girHoles, expected.girHoles);
+  EXPECT_EQ(actual.threePuttHoles, expected.threePuttHoles);
+  EXPECT_EQ(actual.holesPlayed, expected.holesPlayed);
+  EXPECT_EQ(actual.lowestRound, expected.lowestRound);
+  EXPECT_STREQ(actual.lowestCourse, expected.lowestCourse);
+  EXPECT_EQ(actual.lowestNine, expected.lowestNine);
+  EXPECT_EQ(actual.fewestPutts, expected.fewestPutts);
+  EXPECT_EQ(actual.mostPars, expected.mostPars);
+  EXPECT_EQ(actual.longestBogeyFreeRun, expected.longestBogeyFreeRun);
+}
+
+TEST(GolfCareerStats, IncompletePlayerDoesNotChangeAnyMetric) {
+  GolfRound complete = makeRound("Complete");
+  fillMissing(complete, 4, 8);
+  GolfCareerTally tally{};
+  golfFoldCareerRound(complete, 0, tally);
+  const GolfCareerTally before = tally;
+
+  GolfRound partial = makeRound("Partial");
+  fillMissing(partial, 4, 5);
+  for (uint8_t hole = 0; hole < 3; ++hole) playHole(partial, hole, 4);
+  partial.players[0].score.in100[3] = 3;
+  partial.players[0].score.out100[3] = 2;
+  partial.players[0].score.putts[3] = 3;
+  partial.players[0].score.in100[4] = 0;
+  partial.players[0].score.out100[4] = 0;
+  partial.players[0].score.putts[4] = 0;
+  golfSetGreensideBunker(partial.players[0].score, 0, true);
+  ASSERT_GT(golfScore(partial, partial.players[0].score), 72);
+  golfFoldCareerRound(partial, 0, tally);
+  expectTalliesEqual(tally, before);
+}
+
 TEST(GolfCareerStats, HoleCountAndSlotGates) {
   GolfCareerTally tally{};
   GolfRound nine = makeRound();
   nine.holeCount = 9;
-  playHole(nine, 0, 4);
+  fillMissing(nine, 4, 4);
   golfFoldCareerRound(nine, 0, tally);
   EXPECT_EQ(tally.rounds, 0u);
 
   GolfRound round = makeRound();
-  playHole(round, 0, 4);
+  fillMissing(round, 4, 4);
   golfFoldCareerRound(round, 1, tally);  // slot 1 disabled
+  EXPECT_EQ(tally.rounds, 0u);
+  golfFoldCareerRound(round, GolfRound::MAX_PLAYERS, tally);
   EXPECT_EQ(tally.rounds, 0u);
 
   golfFoldCareerRound(round, 0, tally);
@@ -56,6 +116,7 @@ TEST(GolfCareerStats, DistributionBucketsEachOutcome) {
   playHole(round, 5, 7);  // +3 triple+
   playHole(round, 6, 1);  // -3 also eagle+ bucket
   playHole(round, 7, 8);  // +4 also triple+ bucket
+  fillMissing(round, 0, 4);
   golfFoldCareerRound(round, 0, tally);
 
   EXPECT_EQ(tally.dist[0], 2u);
@@ -83,6 +144,7 @@ TEST(GolfCareerStats, ParTypeSumsAndCounts) {
   playHole(round, 4, 4);
   playHole(round, 5, 6);
   playHole(round, 6, 7);
+  fillMissing(round, 0, 4);
   golfFoldCareerRound(round, 0, tally);
 
   EXPECT_EQ(tally.parStrokes[0], 10u);  // 4 + 3 + 3
@@ -101,11 +163,13 @@ TEST(GolfCareerStats, ScrambleAndSandSaveSummedAcrossRounds) {
   golfSetGreensideBunker(a.players[0].score, 0, true);  // sand-save chance + save
   playHole(a, 1, 5, 2);                                 // GIR missed, over par -> chance only
   golfSetGreensideBunker(a.players[0].score, 1, true);  // sand-save chance, no save
+  fillMissing(a, 0, 4);
   golfFoldCareerRound(a, 0, tally);
 
   GolfRound b = makeRound("Other");
   playHole(b, 0, 4, 1);
   golfSetGreensideBunker(b.players[0].score, 0, true);
+  fillMissing(b, 0, 4);
   golfFoldCareerRound(b, 0, tally);
 
   EXPECT_EQ(tally.scrambles, 2u);
@@ -114,16 +178,17 @@ TEST(GolfCareerStats, ScrambleAndSandSaveSummedAcrossRounds) {
   EXPECT_EQ(tally.sandSaveChances, 3u);
 }
 
-TEST(GolfCareerStats, BogeyFreeRunBreaksOnNotEnteredHole) {
+TEST(GolfCareerStats, BogeyFreeRunBreaksOnBogey) {
   GolfCareerTally tally{};
   GolfRound round = makeRound();
   playHole(round, 0, 4);
   playHole(round, 1, 4);
   playHole(round, 2, 4);
-  // hole 3 left not entered -> breaks the run
+  playHole(round, 3, 5);  // bogey breaks the run
   playHole(round, 4, 4);
   playHole(round, 5, 4);
   playHole(round, 6, 5);  // bogey ends the second run
+  fillMissing(round, 4, 5);
   golfFoldCareerRound(round, 0, tally);
   EXPECT_EQ(tally.longestBogeyFreeRun, 3u);
 
@@ -131,6 +196,7 @@ TEST(GolfCareerStats, BogeyFreeRunBreaksOnNotEnteredHole) {
   GolfRound whole = makeRound();
   for (uint8_t hole = 0; hole < 6; ++hole) playHole(whole, hole, 4);
   playHole(whole, 6, 5);
+  fillMissing(whole, 4, 5);
   golfFoldCareerRound(whole, 0, filled);
   EXPECT_EQ(filled.longestBogeyFreeRun, 6u);
 }
@@ -140,16 +206,19 @@ TEST(GolfCareerStats, MostParsKeepsTheMax) {
 
   GolfRound r1 = makeRound();
   for (uint8_t hole = 0; hole < 5; ++hole) playHole(r1, hole, 4);
+  fillMissing(r1, 4, 5);
   golfFoldCareerRound(r1, 0, tally);
   EXPECT_EQ(tally.mostPars, 5u);
 
   GolfRound r2 = makeRound();
   for (uint8_t hole = 0; hole < 8; ++hole) playHole(r2, hole, 4);
+  fillMissing(r2, 4, 5);
   golfFoldCareerRound(r2, 0, tally);
   EXPECT_EQ(tally.mostPars, 8u);
 
   GolfRound r3 = makeRound();
   for (uint8_t hole = 0; hole < 3; ++hole) playHole(r3, hole, 4);
+  fillMissing(r3, 4, 5);
   golfFoldCareerRound(r3, 0, tally);
   EXPECT_EQ(tally.mostPars, 8u);
 }
@@ -173,7 +242,7 @@ TEST(GolfCareerStats, LowestRoundAndFewestPuttsRecords) {
   EXPECT_EQ(tally.lowestRound, 72u);
   EXPECT_STREQ(tally.lowestCourse, "Bravo");
   EXPECT_EQ(tally.fewestPutts, 18u);
-  EXPECT_EQ(tally.rounds, 3u);
+  EXPECT_EQ(tally.rounds, 2u);
 }
 
 TEST(GolfCareerStats, ParFreeRoundCountsForScoreAndRecordsButNotToPar) {
@@ -204,12 +273,13 @@ TEST(GolfCareerStats, PuttsPerGirAndThreePutt) {
   playHole(round, 0, 4, 2);  // GIR (4-2=2 == par-2), 2 putts
   playHole(round, 1, 3, 1);  // GIR (3-1=2), 1 putt
   playHole(round, 2, 6, 3);  // not GIR, 3-putt
+  fillMissing(round, 0, 4);
   golfFoldCareerRound(round, 0, tally);
 
   EXPECT_EQ(tally.girHoles, 2u);
   EXPECT_EQ(tally.puttsOnGir, 3u);
   EXPECT_EQ(tally.threePuttHoles, 1u);
-  EXPECT_EQ(tally.holesPlayed, 3u);
+  EXPECT_EQ(tally.holesPlayed, 18u);
 }
 
 }  // namespace

@@ -2194,13 +2194,20 @@ same shape without the bunker condition.
 `GolfHistoryChoiceActivity`** (§29): `Trends` / `Stats` / `Rounds`. Back returns to the
 chooser.
 
-**Data source: it opens the round files.** On `onEnter` it streams every archived round
-for that player slot (the same file iteration `RoundArchive`'s rebuild uses), decodes each,
-and tallies. A "Reading N rounds…" frame shows while it works; the tally is cached in the
-activity for its lifetime. This is deliberately *not* an `index.csv` fold — the per-hole
-data isn't there, and a career-stats screen is opened rarely enough that a ~1–3 s read is
-acceptable. If it ever drags, a per-player `/golf/rounds/career-<slot>.bin` cache slots in
-underneath with nothing user-facing changing.
+**Data source: it opens the round files.** On `onEnter` it streams `index.csv` for the
+selected player and selects the newest 50 valid player rows, then opens and decodes their
+round files to tally eligible scores. A "Reading N rounds…" frame shows while it works;
+the tally is cached in the activity for its lifetime. This is deliberately *not* an
+`index.csv` fold — the per-hole data isn't there, and a career-stats screen is opened
+rarely enough that a ~1–3 s read is acceptable. If it ever drags, a per-player
+`/golf/rounds/career-<slot>.bin` cache slots in underneath with nothing user-facing
+changing.
+
+Every career metric excludes nine-hole rounds and 18-hole rounds until the selected
+player has scores entered on all 18 holes. Eligibility is per player; editing a round
+to fill the last missing score makes it eligible when Stats is reopened. If no eligible
+scores are found in the window, Stats shows "No complete 18-hole rounds." Rounds and Trends
+retain their existing behavior.
 
 **Five sections**, drawn as a scrolling sectioned list under the fixed golf header (§16.1)
 and a two-cell footer (`BACK` / `MORE`):
@@ -2276,7 +2283,7 @@ Three tiles: **Trends** / **Stats** / **Rounds**, opening the same three unchang
 activities. Icons: `trending-up` for Trends, `chart-column` for Stats, `list` for Rounds
 (`chart-column` and `list` added to `golfTileIcons.manifest`; the header regenerates at
 16/24/32 with the other six icons byte-identical). Header stays the player label. The
-detail line per tile: Trends — "Averages and the shot mix"; Stats — "Your game, all
+detail line per tile: Trends — "Averages and the shot mix"; Stats — "Completed 18-hole
 rounds"; Rounds — "N rounds recorded" (from the same count Trends/Stats read). The side
 rocker and front Left/Right move the focus, wrapping; Confirm opens; Back returns to the
 player picker.

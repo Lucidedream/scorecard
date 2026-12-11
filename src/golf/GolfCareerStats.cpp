@@ -36,6 +36,7 @@ void golfFoldCareerRound(const GolfRound& round, const uint8_t slot, GolfCareerT
   const GolfPlayer& player = round.players[slot];
   if (!golfPlayerIsEnabled(player)) return;
   const GolfPlayerScore& score = player.score;
+  if (golfThru(round, score) != 18) return;
   const uint8_t holes = holesInRound(round);
 
   ++tally.rounds;
@@ -110,15 +111,12 @@ void golfFoldCareerRound(const GolfRound& round, const uint8_t slot, GolfCareerT
     }
   }
 
-  // Records that need a complete 18.
-  if (golfThru(round, score) == 18) {
-    if (tally.lowestRound == 0 || gross < tally.lowestRound) {
-      tally.lowestRound = gross;
-      snprintf(tally.lowestCourse, sizeof(tally.lowestCourse), "%s", round.courseName);
-    }
-    const uint16_t putts = golfPuttsTotal(round, score);
-    if (tally.fewestPutts == 0 || putts < tally.fewestPutts) tally.fewestPutts = putts;
+  if (tally.lowestRound == 0 || gross < tally.lowestRound) {
+    tally.lowestRound = gross;
+    snprintf(tally.lowestCourse, sizeof(tally.lowestCourse), "%s", round.courseName);
   }
+  const uint16_t putts = golfPuttsTotal(round, score);
+  if (tally.fewestPutts == 0 || putts < tally.fewestPutts) tally.fewestPutts = putts;
 
   const uint16_t front = nineGross(round, score, 0);
   const uint16_t back = nineGross(round, score, 9);

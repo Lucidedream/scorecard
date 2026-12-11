@@ -9,6 +9,7 @@ add_executable(golf_edit_tests test_golf_edit.cpp ${REPO_ROOT}/test/golf_archive
   ${REPO_ROOT}/src/golf/GolfCsv.cpp
   ${REPO_ROOT}/src/golf/GolfIndexMigrate.cpp
   ${REPO_ROOT}/src/golf/GolfStats.cpp
+  ${REPO_ROOT}/src/golf/GolfCareerStats.cpp
   ${REPO_ROOT}/src/golf/GolfPenalty.cpp
   ${REPO_ROOT}/src/golf/GolfRules.cpp
   ${REPO_ROOT}/src/golf/GolfPaths.cpp

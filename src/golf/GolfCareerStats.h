@@ -5,7 +5,7 @@
 #include "GolfRound.h"
 
 // Career-stats tally (CONTRACTS-V2 §33.4). Accumulated across one player's
-// 18-hole rounds by golfFoldCareerRound() and rendered by
+// completed 18-hole scores by golfFoldCareerRound() and rendered by
 // GolfCareerStatsActivity. Zero-initialise with `GolfCareerTally tally{};`.
 struct GolfCareerTally {
   uint16_t rounds;     // 18-hole rounds folded
@@ -39,6 +39,6 @@ struct GolfCareerTally {
   uint8_t longestBogeyFreeRun;  // longest run of consecutive entered holes at par or better
 };
 
-// Fold one round's `slot` score into `tally`. No-op unless round.holeCount == 18
-// and the slot is enabled. Pure — no I/O.
+// Fold one round's `slot` score into `tally`. No-op unless round.holeCount == 18,
+// the slot is enabled, and that player has entered all 18 holes. Pure — no I/O.
 void golfFoldCareerRound(const GolfRound& round, uint8_t slot, GolfCareerTally& tally);

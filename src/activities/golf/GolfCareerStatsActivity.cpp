@@ -445,7 +445,8 @@ void GolfCareerStatsActivity::render(RenderLock&&) {
   }
 
   if (tally.rounds == 0) {
-    renderer.drawCenteredText(UI_12_FONT_ID, body.y + (body.height - centerLh) / 2, tr(STR_GOLF_NO_ROUNDS_YET), true);
+    renderer.drawCenteredText(UI_12_FONT_ID, body.y + (body.height - centerLh) / 2,
+                              tr(STR_GOLF_STATS_NO_COMPLETE_ROUNDS), true);
     overflow = false;
     drawFooter();
     finishPaint();

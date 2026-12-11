@@ -5,6 +5,7 @@
 #include <array>
 #include <sstream>
 
+#include "GolfCareerStats.h"
 #include "GolfIndexMigrate.h"
 #include "GolfPenalty.h"
 #include "GolfRoundFile.h"
@@ -158,6 +159,50 @@ TEST_F(GolfEditTest, ReplacePreservesMetadataOrderAndRotatesEveryBackup) {
   EXPECT_EQ(read("/golf-backup/rounds/edits/" + stem + ".2.json"), firstEdit);
   EXPECT_EQ(read("/golf-backup/rounds/edits/" + stem + ".1.json"), originalBackup);
   EXPECT_EQ(read(primary()), read(backup()));
+}
+
+TEST_F(GolfEditTest, CareerStatsIncludesPlayerAfterLastHoleIsEdited) {
+  GolfRound round{};
+  initializeGolfPlayerDefaults(round);
+  snprintf(round.courseName, sizeof(round.courseName), "Synthetic Eighteen");
+  round.holeCount = 18;
+  for (uint8_t hole = 0; hole < 18; ++hole) round.par[hole] = 4;
+  for (const uint8_t slot : {0, 2}) {
+    golfSetTee(round.players[slot], "Blue");
+    for (uint8_t hole = 0; hole < 18; ++hole) {
+      round.players[slot].score.in100[hole] = 2;
+      round.players[slot].score.out100[hole] = 3;
+      round.players[slot].score.putts[hole] = 2;
+    }
+  }
+  round.players[0].score.in100[4] = 0;
+  round.players[0].score.out100[4] = 0;
+  round.players[0].score.putts[4] = 0;
+
+  ASSERT_TRUE(GOLF_ROUND_STORE.clear());
+  char filename[GOLF_ROUND_FILENAME_BUFFER_SIZE]{};
+  ASSERT_EQ(RoundArchive::archive(round, filename), RoundArchiveResult::Complete);
+  const std::string path = "/golf/rounds/" + std::string(filename);
+  GolfRound loaded{};
+  ASSERT_TRUE(loadGolfRoundFile(path.c_str(), loaded));
+  GolfCareerTally incomplete{}, otherPlayer{};
+  golfFoldCareerRound(loaded, 0, incomplete);
+  golfFoldCareerRound(loaded, 2, otherPlayer);
+  EXPECT_EQ(incomplete.rounds, 0u);
+  EXPECT_EQ(otherPlayer.rounds, 1u);
+  EXPECT_EQ(otherPlayer.strokes, 90u);
+
+  loaded.players[0].score.in100[4] = 2;
+  loaded.players[0].score.out100[4] = 3;
+  loaded.players[0].score.putts[4] = 2;
+  ASSERT_EQ(RoundArchive::replace(filename, loaded), RoundArchiveResult::Complete);
+  GolfRound reopened{};
+  ASSERT_TRUE(loadGolfRoundFile(path.c_str(), reopened));
+  GolfCareerTally afterEdit{};
+  golfFoldCareerRound(reopened, 0, afterEdit);
+  EXPECT_EQ(afterEdit.rounds, 1u);
+  EXPECT_EQ(afterEdit.strokes, 90u);
+  EXPECT_EQ(afterEdit.holesPlayed, 18u);
 }
 
 TEST_F(GolfEditTest, SessionPersistsEditOfHolePlayerAndLeavesLiveStateUntouched) {
