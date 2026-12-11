@@ -109,20 +109,17 @@ void GolfRoundSummaryActivity::buildScreen(UiScreen& screen) {
     ++rows;
   }
 
-  fui::TextStyle noteStyle = screen.theme().smallText;
-  noteStyle.align = fui::TextAlign::Center;
-  const int16_t noteHeight = screen.target().lineHeight(noteStyle.font);
-  const int16_t bodyLine = screen.target().lineHeight(screen.theme().bodyText.font);
-  const int requiredRows = rows * bodyLine;
-  const int16_t noteGap = screen.body().height > noteHeight + requiredRows
-                              ? golfui::minValue(static_cast<int16_t>(metrics.verticalSpacing),
-                                                 static_cast<int16_t>(screen.body().height - noteHeight - requiredRows))
-                              : 0;
-  screen.target().text(screen.takeBottom(noteHeight, noteGap),
-                       exportFailed         ? tr(STR_GOLF_EXPORT_ERROR)
-                       : archiveFilename[0] ? tr(STR_GOLF_EXPORT_SEND)
-                                            : tr(STR_GOLF_CSV_DETAIL_UNAVAILABLE),
-                       noteStyle);
+  if (exportFailed || !archiveFilename[0]) {
+    fui::TextStyle noteStyle = screen.theme().smallText;
+    noteStyle.align = fui::TextAlign::Center;
+    const int16_t noteHeight = screen.target().lineHeight(noteStyle.font);
+    const int16_t bodyLine = screen.target().lineHeight(screen.theme().bodyText.font);
+    const int16_t spareHeight = screen.body().height - noteHeight - rows * bodyLine;
+    const int16_t noteGap =
+        spareHeight > 0 ? golfui::minValue(static_cast<int16_t>(metrics.verticalSpacing), spareHeight) : 0;
+    screen.target().text(screen.takeBottom(noteHeight, noteGap),
+                         exportFailed ? tr(STR_GOLF_EXPORT_ERROR) : tr(STR_GOLF_CSV_DETAIL_UNAVAILABLE), noteStyle);
+  }
 
   const fui::Rect body = screen.body();
   for (uint8_t row = 0; row < rows; ++row) {
