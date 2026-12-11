@@ -12,8 +12,10 @@
 HalFrontlight HalFrontlight::instance;
 
 void HalFrontlight::begin(const uint8_t brightness, const uint8_t warmth, const bool on) {
-  if (!manager.present()) return;
-
+  // begin() runs the hardware probe (EEGO A4: an I2C ACK from the LM3630A at
+  // 0x36) that decides present(), so it must come FIRST. Guarding on present()
+  // before begin() would skip the probe forever and hide the light on units
+  // that actually have one. begin() is inert on boards without a frontlight.
 #if FREEINK_CAP_FRONTLIGHT
 #ifdef FREEINK_FRONTLIGHT_LS
   manager.releaseOnWake();
@@ -29,11 +31,14 @@ void HalFrontlight::begin(const uint8_t brightness, const uint8_t warmth, const 
 #endif
 #endif
   manager.begin();
+  if (!manager.present()) return;
   begun = true;
   lastBrightness = brightness > 100 ? 100 : brightness;
-  manager.setColorTemperature(warmth > 100 ? 100 : warmth);
   lit = on;
+  // Brightness first: warmth applied at brightness 0 is an off write, which
+  // puts the Picco LED driver in standby right before the on write.
   manager.setBrightness(lit ? lastBrightness : 0);
+  manager.setColorTemperature(warmth > 100 ? 100 : warmth);
   LOG_INF("LIGHT", "Frontlight up: %u%% warm=%u%% %s", lastBrightness, manager.colorTemperature(), lit ? "on" : "off");
 }
 

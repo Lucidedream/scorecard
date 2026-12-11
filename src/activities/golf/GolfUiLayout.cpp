@@ -125,8 +125,7 @@ void drawFooter(GfxRenderer& renderer, MappedInputManager& mappedInput, const Fo
     if (label == nullptr || label[0] == '\0') continue;
     const fui::Rect cell = layout.cells[index];
     renderer.drawRect(cell.x, cell.y, cell.width, cell.height, true);
-    GUI.drawHintLabel(renderer, UI_10_FONT_ID, label, cell.x, cell.width, cell.y, cell.height,
-                      (cell.height - renderer.getLineHeight(UI_10_FONT_ID)) / 2);
+    GUI.drawHintLabel(renderer, UI_10_FONT_ID, label, cell.x, cell.width, cell.y, cell.height);
   }
 }
 
