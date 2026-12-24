@@ -443,16 +443,11 @@ GolfPickerContext GolfCoursePickerActivity::context(uint16_t selected) const {
   return saved;
 }
 void GolfCoursePickerActivity::openInfo(const GolfCourseFile& file) {
+  golfSetSetupReturnContext(context(nav.selected));
   if (mode == Mode::Play) {
-    if (!CourseStore::load(file, scratch->course)) {
-      LOG_ERR("GOLF", "Play picker: failed to load course");
-      return;
-    }
-    golfSetSetupReturnContext(context(nav.selected));
-    startGolfCourse(activityManager, renderer, mappedInput, file, scratch->course.nineCount);
+    startGolfCourse(activityManager, renderer, mappedInput, file);
     return;
   }
-  golfSetSetupReturnContext(context(nav.selected));
   auto info = makeUniqueNoThrow<GolfCourseInfoActivity>(renderer, mappedInput, file, reopenInfo ? infoRow : 0);
   if (!info) {
     LOG_ERR("GOLF", "OOM: course info activity");

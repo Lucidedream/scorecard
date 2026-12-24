@@ -15,7 +15,6 @@
 #include "GolfHistoryRoundMenuActivity.h"
 #include "GolfHomeActivity.h"
 #include "GolfMessageActivity.h"
-#include "GolfNineSelectActivity.h"
 #include "GolfPlayerSetupActivity.h"
 #include "GolfRoundSummaryActivity.h"
 #include "GolfScoringActivity.h"
@@ -109,11 +108,16 @@ bool openGolfSetup(ActivityManager& manager, GfxRenderer& renderer, MappedInputM
   return true;
 }
 bool startGolfCourse(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput,
-                     const GolfCourseFile& file, uint8_t nineCount) {
-  const auto selection = golfDefaultNineSelection(nineCount);
-  return nineCount >= 2 ? openGolfNineSelect(manager, renderer, mappedInput, file, selection)
-                        : openGolfPlayerSetup(manager, renderer, mappedInput, file, selection);
+                     const GolfCourseFile& file) {
+  auto activity = makeUniqueNoThrow<GolfPlayerSetupActivity>(renderer, mappedInput, file);
+  if (!activity) {
+    LOG_ERR("GOLF", "OOM: player setup activity");
+    return false;
+  }
+  manager.replaceActivity(std::move(activity));
+  return true;
 }
+
 GolfHomeEntryDecision golfReadHomeEntry() {
   if (GOLF_ROUND_STORE.isEditing() && !GOLF_ROUND_STORE.cleanupSavedEdit()) {
     return golfHomeWithEdit(golfDecideHomeEntry(false, true, false, false, 0), true);
@@ -185,28 +189,6 @@ bool completeGolfEdit(ActivityManager& manager, GfxRenderer& renderer, MappedInp
   editReturnPlayer = GolfRound::NO_PLAYER;
   clearGolfRoundDirty();
   manager.replaceActivity(std::move(history));
-  return true;
-}
-
-bool openGolfNineSelect(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput,
-                        const GolfCourseFile& courseFile, GolfNineSelection selection) {
-  auto activity = makeUniqueNoThrow<GolfNineSelectActivity>(renderer, mappedInput, courseFile, selection);
-  if (!activity) {
-    LOG_ERR("GOLF", "OOM: nine picker activity");
-    return false;
-  }
-  manager.replaceActivity(std::move(activity));
-  return true;
-}
-
-bool openGolfPlayerSetup(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput,
-                         const GolfCourseFile& courseFile, GolfNineSelection selection) {
-  auto activity = makeUniqueNoThrow<GolfPlayerSetupActivity>(renderer, mappedInput, courseFile, selection);
-  if (!activity) {
-    LOG_ERR("GOLF", "OOM: player setup activity");
-    return false;
-  }
-  manager.replaceActivity(std::move(activity));
   return true;
 }
 

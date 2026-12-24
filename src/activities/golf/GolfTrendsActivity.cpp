@@ -11,6 +11,7 @@
 
 #include "GolfUiLayout.h"
 #include "components/UITheme.h"
+#include "golf/GolfTrendsScan.h"
 #include "golf/RoundArchive.h"
 
 namespace fui = freeink::ui;
@@ -89,7 +90,16 @@ bool GolfTrendsActivity::streamIndex(TrendsState& state) {
 }
 
 void GolfTrendsActivity::refreshTrends(TrendsState& state) {
-  state.trends = golfCalculateTrends(state.history);
+  state.trends = {};
+  if (!state.loadError && state.history.count() > 0) {
+    auto scratch = makeUniqueNoThrow<GolfTrendsScanScratch>();
+    if (!scratch) {
+      LOG_ERR("GOLF", "OOM: trends scan scratch (%u bytes)", static_cast<unsigned>(sizeof(GolfTrendsScanScratch)));
+      state.loadError = true;
+    } else {
+      state.loadError = !golfScanTrends(state.history, *scratch, state.trends);
+    }
+  }
   state.subtitle[0] = '\0';
   state.message[0] = '\0';
   if (state.history.count() == 0) {

@@ -4,6 +4,7 @@
 
 #include "CourseBuiltIns.h"
 #include "CourseOrder.h"
+#include "activities/golf/GolfPlayerSetupPolicy.h"
 class CourseComposition : public ::testing::Test {
  protected:
   GolfCourse course = GOLF_BUILT_IN_COURSES[0];
@@ -138,4 +139,55 @@ TEST_F(CourseComposition, MissingNineFallsBackToRoundHoleNumber) {
   EXPECT_EQ(golfCourseHoleNumber(round, 8), 9);
   EXPECT_EQ(golfCourseHoleNumber(round, 9), 10);
   EXPECT_EQ(golfCourseHoleNumber(round, 17), 18);
+}
+
+TEST_F(CourseComposition, SetupDistancesFollowSelectedNinesAndPlayerTees) {
+  EXPECT_EQ(golfSetupTeeYards(course.tees[0], {0, 1}), 6466U);
+  EXPECT_EQ(golfSetupTeeYards(course.tees[1], {1, 0}), 5953U);
+  EXPECT_EQ(golfSetupTeeYards(course.tees[0], {0, GOLF_NO_NINE}), 3196U);
+  course.nineCount = 3;
+  course.tees[0].yards[2][0] = 400;
+  EXPECT_EQ(golfSetupTeeYards(course.tees[0], {0, 2}), 3596U);
+  course.tees[0].hasYards = false;
+  EXPECT_EQ(golfSetupTeeYards(course.tees[0], {0, 2}), 0U);
+}
+
+TEST_F(CourseComposition, NewRoundPreservesPlayerChoicesAndRebuildsYardsOnRetry) {
+  initializeGolfPlayerDefaults(round);
+  GolfPlayerTeeCache cache{};
+  golfResetPlayerTeeCache(cache, golfFindPlayerTeeIndex(course, golfDefaultTee(course)));
+  uint8_t count = 1;
+  golfSetPlayerCount(round, count, 4, course, cache);
+  strcpy(round.players[1].name, "Alice");
+  ASSERT_TRUE(golfSetPlayerTee(round, count, 1, 1, course, cache));
+  golfSetPlayerCount(round, count, 1, course, cache);
+  ASSERT_TRUE(golfPrepareNewRound(round, course, {0, 1}, count, cache));
+  EXPECT_EQ(golfEnabledPlayerCount(round), 1);
+  EXPECT_EQ(round.players[0].yards[0], 325);
+  EXPECT_EQ(round.players[1].yards[0], 0);
+  golfSetPlayerCount(round, count, 4, course, cache);
+  ASSERT_TRUE(golfPrepareNewRound(round, course, {1, 0}, count, cache));
+  EXPECT_EQ(golfEnabledPlayerCount(round), 4);
+  EXPECT_STREQ(round.players[1].name, "Alice");
+  EXPECT_STREQ(round.players[1].tee, "White");
+  EXPECT_EQ(round.players[0].yards[0], 400);
+  EXPECT_EQ(round.players[1].yards[0], 360);
+  EXPECT_EQ(round.players[1].yards[9], 310);
+  EXPECT_EQ(round.currentPlayer, 0);
+  EXPECT_EQ(round.currentHole, 0);
+  cache[1] = GOLF_MAX_TEES;
+  EXPECT_FALSE(golfPrepareNewRound(round, course, {0, 1}, count, cache));
+  EXPECT_EQ(round.players[0].yards[0], 400);
+}
+
+TEST_F(CourseComposition, NewRoundClearsYardsForSingleNineWithoutDistances) {
+  initializeGolfPlayerDefaults(round);
+  GolfPlayerTeeCache cache{};
+  ASSERT_TRUE(golfPrepareNewRound(round, course, {0, 1}, 1, cache));
+  course.nineCount = 1;
+  course.tees[0].hasYards = false;
+  ASSERT_TRUE(golfPrepareNewRound(round, course, {0, GOLF_NO_NINE}, 1, cache));
+  EXPECT_EQ(round.holeCount, 9);
+  EXPECT_STREQ(round.players[0].tee, "Blue");
+  for (auto yards : round.players[0].yards) EXPECT_EQ(yards, 0);
 }

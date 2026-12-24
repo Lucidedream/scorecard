@@ -402,24 +402,30 @@ Advance uses the same wrap as Right: hole 18 wraps to hole 1.
 
 ### Source and bound
 
-Trends read **`index.csv` only**, through the existing `GolfHistoryReader`. No round
-JSON, no new file, no new parser. The reader already streams the most recent 50 rounds
-into a fixed ring buffer, and that same window is the trend window.
+Trends streams `index.csv` through `GolfHistoryReader` into the newest 50 valid rows
+for the selected player. One further forward index pass resolves the filenames for
+18-hole candidates in that window and reads the saved rounds to verify completion. Missing,
+unreadable, or invalid detail cannot establish completion and is excluded. No older
+row replaces an excluded candidate. The existing index values remain the source of
+the figures; no archive or index format changes.
 
-Adding no new I/O is the point: every figure below is a fold over data already in RAM
-when History is open.
+The checked scan scratch is bounded, but each existing round-file load still uses a
+transient full-file string and JSON document. The v2–v6 reader accepts additional
+JSON fields and whitespace, so the compact writer's maximum output size is not a
+compatible limit on existing files. Measure scan time and peak internal heap on C3
+with normal and damaged detail as described in `DEVICE-TEST-PLAN.md`.
 
 ### The figures
 
-Over the rounds in the window, **18-hole and 9-hole rounds must not be mixed** — a 9-hole
-round would halve every average. Compute over 18-hole rounds; if fewer than two exist,
-say so rather than showing a figure derived from one round.
+Compute every figure over complete 18-hole scores for the selected player, using the
+same `golfThru(round, score) == 18` criterion as Career Stats. Exclude nine-hole and
+partial scores from all metrics; if fewer than two eligible rounds exist, say so.
 
 | Figure | Definition |
 | --- | --- |
-| Rounds | count in the window |
+| Rounds | count of eligible rounds in the window |
 | Scoring average | mean `strokes` |
-| Average to par | mean `strokes - par`, suppressed when any round in the window has `par == 0` |
+| Average to par | mean `strokes - par`, suppressed when any eligible round has `par == 0` |
 | Best / worst | min and max `strokes` |
 | Putts per round | mean `putts` |
 | Bucket mix | mean `out100`, mean `in100 - putts`, mean `putts`, as counts and as percentages of `strokes` |
@@ -448,15 +454,14 @@ the signed ones.
 
 ### Presentation
 
-A **Trends row on Golf home**, below History. It opens the same four-row player
-selector in Trends mode; choosing a present row pushes one slot-specific screen. The
-screen has no player tabs or left/right switching, shows the copied Pn/name identity at
-the header right, and keeps `Average over N rounds` inside the content rather than using
-that header identity band.
+Golf Home opens **History**, then the player selector; choose a player and open
+**Trends** from that player's History chooser. The screen has no player tabs or
+left/right switching, shows the copied Pn/name identity at the header right, and keeps
+`Average over N rounds` inside the content rather than using that header identity band.
 
-* **Fewer than two 18-hole rounds:** a plain message saying trends need at least two
-  rounds, and how many exist. Not an error, and not an empty table of zeros.
-* **Par-free rounds in the window:** score figures still compute; every to-par figure is
+* **Fewer than two complete 18-hole rounds:** a plain message saying trends need at least
+  two, and how many qualify. Not an error, and not an empty table of zeros.
+* **Eligible par-free rounds:** score figures still compute; every to-par figure is
   suppressed, exactly as §5.2 does for a par-free History row.
 * Show the window size actually used, so "average over 4 rounds" is never mistaken for a
   lifetime average.
@@ -543,8 +548,8 @@ remain packed because they are repeated for every player and serialized on every
 ### 12.5 File format v3
 
 `"v": 3`. Round files and `state.json` gain a `penalties` array per hole of
-`[field, kind]` pairs, in order. `index.csv` gains `hazards` and `obs` columns so trends
-remain a fold over the index with no round files opened.
+`[field, kind]` pairs, in order. `index.csv` gains `hazards` and `obs` columns for the
+Trends fold; completion is checked against saved round detail as described in §11.
 
 **v2 files are READ, not rejected.** Unlike the v1 -> v2 break, no existing field changes
 meaning — a v2 round simply has no penalties. Load it with zero penalties and upgrade on
@@ -623,7 +628,7 @@ account for. The mock shows penalties as a fourth bucket; that is wrong and the 
 superseded here.*
 
 The 'Where the shots go' mix presents its rows as shares of one whole. Long, short and
-putting fold over **all** 18-hole rounds. Penalty figures fold over only the rounds with
+putting fold over **all eligible complete** 18-hole rounds. Penalty figures fold over only the rounds with
 `penaltiesRecorded` (§12.5). Putting them in one table implies a shared denominator that
 does not exist: with 6 rounds of which 2 recorded penalties, dividing a 2-round penalty
 average by a 6-round scoring average produces a number whose numerator and denominator
@@ -631,7 +636,7 @@ describe different populations.
 
 **Therefore:**
 
-* The mix stays **three rows** — long, short, putting — over all 18-hole rounds.
+* The mix stays **three rows** — long, short, putting — over all eligible complete 18-hole rounds.
 * Penalties appear as their **own figure outside the mix**: penalties per round with the
   hazard and OB split, **no percentage**.
 * That figure is **labelled with its round count**, so it reads visibly as a different
@@ -755,7 +760,7 @@ keypress every round. Keep the golf branch contained; do not alter the stock hom
 
 ### 15.1 Percentages return to the trends mix — supersedes §12.8
 
-§12.8 removed the penalty percentage because the scoring fold covered **all** 18-hole
+§12.8 removed the penalty percentage because the scoring fold covered **all eligible complete** 18-hole
 rounds while the penalty fold covered only rounds with `penaltiesRecorded`. Dividing one
 by the other compared different populations.
 
@@ -763,7 +768,7 @@ by the other compared different populations.
 bucket in the mix over the rounds that have penalty data:
 
 ```
-mix rounds = 18-hole rounds with penaltiesRecorded
+mix rounds = complete 18-hole rounds with penaltiesRecorded
 long / short / putting / penalties  -> all folded over that same set
 ```
 
@@ -1077,14 +1082,14 @@ a stale activation window.
 History and Trends constructors copy only the selected slot and its fallback name. Their
 active/staging states stream and atomically pointer-publish only that slot; neither owns a
 four-name snapshot or scans for a first-present slot. On the ESP32-C3 target the selector
-object is 3,076 bytes. While it is retained beneath a child, the explicit object/scratch
-payload is 17,100 bytes for History (3,076-byte selector + 7,488-byte activity +
-6,536-byte checked scratch) or 15,156 bytes for Trends (3,076 + 6,756 + 5,324). These
-figures exclude allocator metadata and the transient checked file-handle allocation and
-are current accounting, not a net-saving claim. History preserves its selected-slot
-second-pass locator and post-deletion reload. Trends folds only its already filtered
-reader and keeps the rounds-count subtitle in content while the header identifies the
-selected player.
+object is 3,076 bytes. While it is retained beneath a child, History preserves its
+selected-slot second-pass locator and post-deletion reload. Trends retains its checked
+staging state and uses a separate checked, scan-lifetime scratch containing one reusable
+round, parsed row, path, and fixed line and I/O buffers. The completion mask is local to
+the scan; the index handle remains open while candidate files are read, and JSON decoding
+and file handles also consume transient memory. Trends publishes the finished state under
+`RenderLock` and keeps the eligible rounds-count subtitle in content while the header
+identifies the selected player.
 
 
 ## 16. Multiplayer UX pass (M1-M3)
@@ -1125,29 +1130,12 @@ The par-free case is not an afterthought. The Template course has no par, so dro
 Score outright would leave it showing Thru and a blank — losing the only running total it
 has. Never both, never blank.
 
-### 16.3 Player count is chosen once, on its own screen (M3)
+### 16.3 Player count on New round
 
-After the course is chosen, ask how many are playing. The screen opens on **1** with
-Confirm already the right answer, because most rounds are solo and the common case must
-not be taxed to serve the rare foursome.
-
-* Both the side rocker and the front Prev/Next step the count; people reach for whichever
-  is under their thumb.
-* Range is 1 to `GOLF_MAX_PLAYERS` (4). Show the ceiling as pips rather than a sentence.
-* The Confirm hint reads **Start** at a count of 1, because it really is the last press.
-
-**The roster screen is skipped entirely at one player.** One player means one name and
-one tee, both already defaulted, so that screen has nothing to decide.
-
-**Defaults.** Slot 1 is `Noah` on the blue tee. Slots 2-4 become **`Player 2`,
-`Player 3`, `Player 4`**, replacing today's `Player B/C/D`: letters and numbers read as
-two schemes when slot 1 is a name, and the numbers now match the row index beside them.
-Slot 1 keeps a name because it is a person, not a slot. Every player is playable as-is,
-so the roster is a review step, not a form.
-
-**The count has exactly one owner.** There is no "add player" row on the roster; the
-roster only reflects the count screen. Two places editing one value is how the home
-screen's off-by-one bugs happened.
+The count control and roster share the setup page (§40.10–11). The initial count
+is one, with `Noah` on the default tee. The other names default to `Player 2`,
+`Player 3` and `Player 4`. A solo player can edit the name and tee or simply
+choose **Start round**. Changing the count never starts the round.
 
 
 ## 17. Scoring screen polish (v4.1)
@@ -1994,7 +1982,7 @@ open round files, so it leaves all four blank; a subsequent rebuild fills the GI
 ```
 girPercentTenths = 1000 * sum(gir)      / sum(girHoles)
 firPercentTenths = 1000 * sum(fairways) / sum(fairwayHoles)
-  folded over index rows where that denominator was recorded and > 0
+  folded over eligible complete rounds where that denominator was recorded and > 0
   each shown only when regulationRounds >= 2   (mirrors enoughMixRounds())
 ```
 
@@ -2079,11 +2067,9 @@ strings directly — no enum mapping.
 * **`GolfSetupActivity`** (new-round course list) — the course-row subtitle lists the
   course's tee names joined with `STR_GOLF_TEE_PAIR_FORMAT` / a new join for 3+
   (`"A · B · C"`), from `golfResolveAllTeesFrom`.
-* **`GolfPlayerSetupActivity`** — the per-player tee sub-list (`teeRows`) is built from the
-  selected course's tees, one row per tee, not the fixed Blue/White pair. `openTeeChoice`
-  pre-selects the row matching `draft.players[player].tee`. `selectTee` copies the name
-  string. The solo-player fast path and the multiplayer roster both use this list.
-  `GOLF_MAX_TEES` bounds the row array.
+* **`GolfPlayerSetupActivity`** — the tee panel lists the course's tees, up to
+  `GOLF_MAX_TEES`, with the player's current choice selected. Each player's
+  choice is independent. A course with one tee shows its name without a picker.
 * **`GolfCourseMapBrowserActivity`** (§30.1) — the yardage line already iterates "every tee
   that has yardage"; it now iterates the `GolfCourseTeeSet` list instead of the blue/white
   pair, so Black and Red show for Sanyang.
@@ -2206,8 +2192,9 @@ changing.
 Every career metric excludes nine-hole rounds and 18-hole rounds until the selected
 player has scores entered on all 18 holes. Eligibility is per player; editing a round
 to fill the last missing score makes it eligible when Stats is reopened. If no eligible
-scores are found in the window, Stats shows "No complete 18-hole rounds." Rounds and Trends
-retain their existing behavior.
+scores are found in the window, Stats shows "No complete 18-hole rounds." Trends uses
+the same completion test for all its figures (§11); Rounds continues to show and edit
+archived partial rounds.
 
 **Five sections**, drawn as a scrolling sectioned list under the fixed golf header (§16.1)
 and a two-cell footer (`BACK` / `MORE`):
@@ -2302,8 +2289,8 @@ already collapses it (§30.2): after the shared sort, collapse each run of adjac
 same-`courseName` entries to its first (primary) entry via a `primaryIndex[]`, key every
 row and `activateIndex` off `primaryIndex[row]`, and count deduped rows. The row's subtitle
 is unchanged — it already lists every tee via `golfResolveAllTeesFrom` /
-`golfFormatTeeList`. `openGolfPlayerSetup` gets the primary file/course; player setup
-re-resolves the full tee set from the name regardless.
+`golfFormatTeeList`. For the current one-file course format and round setup,
+see §40.10–11.
 
 The load-sort-dedup-and-format-row body is now identical in `GolfSetupActivity` and
 `GolfCourseMapListActivity`; factor it into a `golfui` / `CourseStore` helper if it lands
@@ -2590,14 +2577,14 @@ Touch boards only; nothing changes without touch.
 Delete the hole-strip bottom sheet and everything that exists only for it:
 `holeStripOpen`, `openHoleStrip`, `closeHoleStrip`, `handleHoleStripInput`,
 `drawHoleStrip`, `HoleStripLayout`, `makeHoleStripLayout`, `holeStripHoleAt`, the sheet's
-title/cell-height constants, and their tests. A **tap** on the hole band now does nothing.
+title/cell-height constants, and their tests. A tap anywhere on the hole row opens the round menu (§44).
 `golfJumpToHole`, `jumpToHole`, `holeStripPageCount` (rename if clearer) and the shared
 `drawHoleCells` stay.
 
-### 39.2 Swipe the hole band to step one hole
+### 39.2 Swipe to step one hole
 
-A horizontal swipe that **starts inside `ScoringLayout::hole`** steps the hole by one:
-swipe left = next hole, swipe right = previous hole. It keeps the current player
+A horizontal swipe anywhere across the hole row, scoring rows, penalty band or
+totals steps one hole: left for next, right for previous. It keeps the current player
 (`golfJumpToHole(current ± 1)`), does **not** wrap (no-op at hole 1 and at the last hole),
 and has the same side effects as any hole change (§38.2's `jumpToHole` wrapper).
 
@@ -2624,17 +2611,10 @@ inert; a point outside the strip misses), and the page-count/page-clamp helper.
 
 ### 39.4 Knowing where a swipe started
 
-`MappedInputManager::wasSwipe()` reports direction only, and its endpoint decoder is
-private. Do **not** edit `MappedInputManager` or call the HAL from golf. Latch the contact's
-start point in the activity from the public per-frame queries (`isScreenTouchHeld` /
-`wasScreenTouchDown`: record the first point seen for a contact, clear it on
-`wasScreenTouchReleased` after the frame's gestures are handled) and classify the swipe by
-which band contains that latched point. If the latch cannot be made reliable with the
-public API, stop and escalate rather than editing upstream.
-
-Precedence each frame: Back (footer cell or edge swipe) first, then swipes, then taps. A
-swipe never also delivers a tap; a swipe that starts on a counter row or anywhere else is
-ignored, so it cannot count a stroke.
+`MappedInputManager::wasSwipe(nullptr, &startY)` supplies the original contact row
+in the current orientation. Use the start, not the release point. When no sheet
+is open, scoring handles horizontal swipes even from the left edge. A swipe
+never opens the menu, counts a stroke or toggles FW.
 
 ### 39.5 Acceptance
 
@@ -2654,8 +2634,8 @@ Sanyang flash-alternate special case, and §34.4's same-name row dedup. Everythi
 (longest-first tee order) and §32.7 (default tee) still holds, applied to the new model.
 
 The §37 X4 Pro target and touch controls, §38 touch scoring, and §39 in-place
-hole navigation remain in effect. The nine picker uses `GolfUiListActivity` and its
-touch footer; tee-info tabs and map paging support every course nine. Scoring strips
+hole navigation remain in effect. Round setup uses `UiAppHost` with direct touch
+controls. Tee-info tabs and map paging support every course nine. Scoring strips
 keep round hole order; only map image lookup uses course hole numbers.
 
 ### 40.1 Course file schema v2
@@ -2864,50 +2844,32 @@ per tee; total column labelled `STR_GOLF_TOTAL_SHORT`.
 `pickGlanceTees` (§34.1) and `golfFormatTeeList` take `const GolfCourse&` and index into
 `course.tees`; their selection rules are unchanged.
 
-### 40.10 The nine picker (new screen)
+### 40.10 New round setup
 
-Flow: Course list → **Nine picker** (only when `nineCount >= 2`) → Player setup →
-Scoring. A one-nine course skips the picker with `{0, GOLF_NO_NINE}`.
+This replaces the separate count and roster flows in earlier sections.
+From My courses, the Play catalog or course details, `startGolfCourse` passes the
+course file to `GolfPlayerSetupActivity`. Setup loads the course, derives the default
+nines and keeps a draft until Start round. A load failure leaves only Back available.
+Back from setup restores the previous list or course details.
 
-`GolfNineSelectActivity(GolfCourseFile file, GolfNineSelection initial)` is a
-`GolfUiListActivity` that loads its own `GolfCourse` member via `CourseStore::load(file, …)`
-in `onEnter` (load failure: `LOG_ERR`, header shows `STR_GOLF_COURSE_LOAD_ERROR`, only Back
-works). It has two phases:
+Front 9 and Back 9 show the selected names and par. Choosing the other slot’s nine
+swaps the order. Choosing a third or fourth nine changes only the requested slot.
+A nine-hole course shows one fixed nine and uses `{0, GOLF_NO_NINE}`.
+The summary and tee distances follow the selected nines.
 
-**Rows phase** — header: course name; header subtitle: `STR_GOLF_CHOOSE_NINES` ("Choose
-nines"). Four rows:
+### 40.11 Players and tees
 
-| Row | Label | Value / subtitle | Confirm |
-| --- | --- | --- | --- |
-| 0 | `STR_GOLF_FRONT_NINE` | nine name; subtitle "Par 36 · 3,196 yds" for the longest tee with yards (par only when none) | opens the nine list for the front slot |
-| 1 | `STR_GOLF_BACK_NINE` | same, for the back nine | opens the nine list for the back slot |
-| 2 | `STR_GOLF_SWAP_NINES` ("Swap front and back") | — | swaps front/back in place, re-renders, focus stays |
-| 3 | `STR_GOLF_CONTINUE` ("Continue") | — | `openGolfPlayerSetup(file, selection)` |
+The count control selects one to four consecutive players, initially one. Each name
+and tee can be edited separately. A fixed tee needs no picker. Use `golfDefaultTee`
+for initial choices. Four tee indices retain individual choices while changing count.
+Hidden players keep their names in the draft but have empty tee strings, so they
+cannot enter scoring. Leaving setup discards this temporary selection.
 
-**Nine list phase** — header subtitle: `STR_GOLF_FRONT_NINE` / `STR_GOLF_BACK_NINE` for the
-slot being chosen; one row per course nine (label = name, value = par total, subtitle as
-above), focus pre-set to the slot's current nine. Choosing the nine already in the
-**other** slot swaps the two (so front != back always holds, no disabled rows). Choosing
-returns to the rows phase. Back in the nine list returns to the rows phase unchanged.
-
-Back in the rows phase returns to the course list (`openGolfSetup`). Use the existing
-`GolfUiListActivity` / `golfui` chrome, footer and focus conventions of
-`GolfPlayerSetupActivity`; reuse existing i18n keys where they exist and add only the new
-ones above (English text as given; other languages fall back).
-
-### 40.11 Player setup takes the selection
-
-`GolfPlayerSetupActivity(GolfCourseFile file, GolfNineSelection selection)` loads its own
-`GolfCourse` member in `onEnter` (same failure handling as 40.10). Tee rows iterate
-`course.tees[0..teeCount)` (all enabled; every course tee is valid). Default tee:
-`golfDefaultTee`. `completeRound` calls `golfComposeRound` then, per enabled player,
-`golfComposeTeeYards` for the chosen tee (zeroed yards when yardless). Back from the
-count/players phase returns to the nine picker with the same selection when
-`nineCount >= 2`, else to the course list.
-
-Navigation (`GolfNavigation.h`): `openGolfNineSelect(manager, renderer, input, file,
-selection)`; `openGolfPlayerSetup(manager, renderer, input, file, selection)`. Both carry
-only the 49-byte file handle and the 2-byte selection, never a `GolfCourse`.
+Touch selects a count directly. On button devices, move focus to Players, confirm,
+adjust and confirm again. Back cancels a pending edit. Back from a choice returns
+to the corresponding field. Only Start round saves. Validate enabled tees, compose
+the chosen nines, and populate each enabled player’s yardages in playing order.
+Tees without yardages keep zeroes. A failed save leaves setup open for retry.
 
 ### 40.12 Converting the owner's files
 
@@ -3200,8 +3162,7 @@ One picker, `GolfCoursePickerActivity(mode)`, where mode is `Browse` (Course Map
      `tr(STR_GOLF_CATALOG_ROW_FORMAT)` → `4.2/5 (37) · 27 holes`. An unrated course shows
      `tr(STR_GOLF_NO_RATING)` in place of the rating; a course with maps flag `N` appends
      ` · no maps`.
-4. Picking a course: `Browse` → **Course info**; `Play` → the existing start flow (nine
-   picker when nineCount ≥2, else player setup). Back returns one level.
+4. Picking a course: `Browse` → **Course info**; `Play` → New round setup. Back returns one level.
 
 **Course info** (`GolfCourseInfoActivity`, read-only; also reachable for owner courses,
 which show only the facts they have):
@@ -3218,9 +3179,8 @@ All new user-facing text uses `tr()` (English YAML; other languages fall back).
   in place of `GolfSetupActivity`'s course list.
   - The levels are the same as in Browse.
   - **My courses** in Play mode is today's New round list, unchanged.
-  - Picking a course anywhere starts today's flow: the nine picker when nineCount ≥2,
-    else player setup, with `golfDefaultNineSelection`.
-  - `openGolfSetup` (used by Back from the nine picker and player setup) opens the Play
+  - Picking a course opens New round setup with `golfDefaultNineSelection`.
+  - `openGolfSetup` (used by Back from round setup) opens the Play
     picker at the **same level, region, sort and selected row** the course was chosen
     from. That context is a small value kept by `GolfNavigation`, not a file.
 * **Play this course:** the Course info row (`STR_GOLF_PLAY_THIS_COURSE`) appears exactly
@@ -3349,22 +3309,18 @@ These cards are used by Region courses, Recent and My courses.
 * Owner courses without catalog facts show the header, the tiles, and holes, par, yards
   and nines only.
 
-## 44. No footer on touch boards, except Scoring (v8)
+## 44. Footerless touch screens and in-round controls
 
 *Owner decision 2026-10-25.* §37.3 drew a four-cell touch footer on every golf screen on the
 X4 Pro. On a touch board (`mappedInput.hasTouch()`), golf screens now draw **no footer and
-reserve no footer height**. The exceptions are **Scoring**, which keeps its four cells
-(MENU · MARK · PREV · NEXT) unchanged, and **Player setup’s Count step**, which keeps its
-original centred counter and four-cell footer (Back · Next · ◀ · ▶).
+reserve no footer height**. Only the temporary Mark and fairway sheets reserve
+space for their own actions.
 
 **Nothing changes on the X4**, where the footer labels the physical buttons.
 
-**Back on touch boards** is the host's left-edge swipe (plus the Home key). No on-screen
-back control is added. Any screen-level horizontal swipe used for paging must ignore a
-swipe that the host classifies as the left-edge Back gesture (`wasEdgeSwipe`). An
-edge-swipe never also pages.
-
-Scoring and Player setup's Count step are the only footer exceptions.
+**Back on touch boards** is the host's left-edge swipe (plus the Home key).
+Except on the scoring page itself (§39), paging must ignore a swipe that the
+host classifies as Back. The round menu and scoring sheets still use Back.
 
 Every action a footer cell performed must stay reachable by touch:
 
@@ -3377,11 +3333,31 @@ Every action a footer cell performed must stay reachable by touch:
 | Hole review, Tip note, Round export pages | ◀ ▶ | **new** horizontal swipe, left = next, right = previous |
 | Round export | Next / Previous page (Confirm), Done (Back) | the horizontal swipe toggles Join ↔ Report; the left-edge swipe is Done; no extra block |
 | Round summary | **Send** | a tappable **Send** block in the page body |
-| Player setup — Count | ◀ ▶ adjust, Next | **footer kept** (owner 2026-10-25): the original centred counter with its four-cell touch footer, exactly as before §44 |
-| Player setup — Players / roster | **Start** (Confirm beyond a row) | a **Start round** last row |
+| New round setup | Select, adjust, Start | Tap a nine, count, name, tee or Start round |
 | Statistics, Trends, messages | Back only | left-edge swipe |
 | Career stats | Back, **More** (next page) | left-edge swipe; More = the side Up/Down page buttons (existing) **and** a horizontal swipe, left = next, right = previous |
-| Scoring, including its in-place overlays (mark sheet, fairway/GIR picker) | MENU · MARK · PREV · NEXT and each overlay's own labels | **footer kept**, relabelled per overlay as today |
+| Scoring | Menu, Mark, Field, Prev, Next | Tap the hole row, hold a scoring row, tap the focused number, or swipe right/left |
+| Mark and fairway sheets | Back / Confirm or Skip / Done / Hit / Missed | The sheet keeps its own actions and owns side-button navigation |
+
+**Scoring on X4 Pro.** These bindings supersede the earlier scoring footer and
+counter shortcuts on touch boards. The left side button subtracts from the
+focused field (including the usual marker undo), and the right adds to it.
+Each press acts once without changing holes. Swipe left for the next hole
+or right for the previous hole. Tap the player name in a multiplayer header
+to cycle through enabled players on this hole. Neither swiping nor switching
+players accepts a par preview.
+
+Tap an unfocused row to select it. On the focused row, tap left to subtract,
+right to add or the centre to cycle fields. On To Score Zone, the centre uses
+the normal Confirm action: accept a pending par if present, then advance the
+turn. Hold In 100 or To Score Zone to open Mark for that field, even if it
+wasn't selected. Putts has no Mark action. The FW chip remains independent.
+
+Only a tap on the hole row (including the number, dots, par or yardage) opens
+the round menu. View card, Hole map, Send to phone and Tips use the Golf Home
+tile style. Finish and Abandon are separate confirmed actions. Editing omits
+Send and replaces those actions with Save changes and Discard changes.
+Back returns to the same player and hole.
 
 The worker's report lists every golf screen with every action and how it is reached on the
 X4 Pro. Any action that cannot be reached means the work is not done.
@@ -3420,7 +3396,7 @@ from the tile, still shows the courses as cards.
     Browse mode.
 * **Back.** Back from Results returns to Regions with the search bar focused. The §41.5
   return context also records the Search level and the query (`char[25]`, RAM only), so
-  Back from the nine picker or player setup returns to the same results and row.
+  Back from round setup returns to the same results and row.
 * **Sorting without re-reading SD.** The single matching scan stores, per match, the
   ordinal, the rating key (as in §41.5) and the first 12 bytes of the ASCII case-folded
   name. Both sorts then run in RAM with zero SD reads:
@@ -3489,7 +3465,7 @@ an **eligible hole** below is an eligible hole the player has a score on.
   goes inside the chip's own rect. The chip replaces the §31.3 marker beside the To Score Zone number, which
   is removed because the chip shows the same state in the same row.
 * **Tap zones in that row** (§38.1, revised): the row is still split into thirds of its
-  **full** width. Left third = −1 and centre third = nothing are **unchanged**. The right
+  **full** width. Left third = −1 and centre third = Confirm on the focused row (§44). The right
   third = +1 **minus the chip rect**, so on eligible holes +1 is narrower by exactly the
   chip's width. Boundaries are deterministic. The classifier stays a host-tested
   `constexpr` in `GolfUiLayout.h` and gains a `Fairway` zone. On non-eligible holes the
@@ -3545,34 +3521,12 @@ Host tests, synthetic only:
 RAM: three bytes per player plus a 3-byte prompted mask; the sheet reuses the Mark sheet
 drawing.
 
-## 47. Player count by touch: tap a dot, then Next (v8)
+## 47. Player count on the New round screen
 
-*Owner request 2026-10-26. Supersedes the §44 table row that kept a footer on Player
-setup's Count step, for touch boards only. The X4 (buttons) is unchanged: small pips,
-◀ ▶ adjust, and its button footer.*
-
-On a touch board (`mappedInput.hasTouch()`), Player setup's **Count** step has **no
-footer**. Back is the host's left-edge swipe. The centred question, the big count and the
-`player`/`players` label stay as they are. Below them:
-
-* **Dots are the control.** The `GOLF_MAX_PLAYERS` pips become tappable dots: at least 48
-  px in diameter, with a gap of at least 20 px between them, centred as a row. Dots 1…N
-  are filled and the rest are outlined, where N is the count. Tapping dot *k* sets the
-  count to *k*, and the big number and label update. Each dot's hit rect is its bounding
-  square, expanded so that neighbouring rects meet halfway across the gap, leaving no
-  dead zone between them.
-* **Next button,** placed below the dots with a gap of at least 28 px.
-  - Size: about 60% of the body width, at least 220 px wide and 64 px tall, centred.
-  - Look: a **solid black** block with white text, the main menu's selected-tile look, as
-    the screen's one primary action. Square corners, matching the app's blocks.
-  - Content: the bold label `tr(STR_GOLF_NEXT)` followed by the Lucide `chevron-right`
-    icon at 24 px, centred together as one group.
-  - Tapping it does exactly what Count's Confirm/Next does today.
-* The whole group — question, number, label, dots and button — is vertically centred in
-  the body, and the gaps are kept as the body height changes.
-* Pure geometry (dot rects, hit rects, button rect) is `constexpr` in `GolfUiLayout.h` and
-  host-tested. The tests cover the hit rects touching halfway with no gap or overlap,
-  every dot index, and the button below the dots inside the body at 480 × 800.
+Sections 40.10 and 40.11 supersede the separate count and roster screens. On touch
+boards the four numbered controls update the roster immediately. The selected
+number has a solid fill. Start round stays at the bottom for every count.
+`GolfRoundSetupLayout.h` defines the shared display and touch geometry.
 
 ## 48. Edit a past round from History (v8)
 

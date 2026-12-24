@@ -18,3 +18,6 @@ struct GolfRoundFileInfo {
 // Returns false without modifying `out` on a missing file, malformed JSON,
 // unsupported version, invalid fixed-array length, OOM, or validation failure.
 bool loadGolfRoundFile(const char* path, GolfRound& out, GolfRoundFileInfo* info = nullptr);
+
+// For disposable scan scratch: `out` may be modified on failure.
+bool loadGolfRoundFileForScan(const char* path, GolfRound& out);

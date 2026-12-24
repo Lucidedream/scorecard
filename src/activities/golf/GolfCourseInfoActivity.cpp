@@ -161,7 +161,7 @@ void GolfCourseInfoActivity::activateIndex(int index) {
   if (index == playRow) {
     if (!golfShowPlayCourse(golfReadHomeEntry())) return;
     golfSetInfoReturn(file, index);
-    startGolfCourse(activityManager, renderer, mappedInput, file, course.nineCount);
+    startGolfCourse(activityManager, renderer, mappedInput, file);
   } else if (index == mapsRow) {
     auto browser = makeUniqueNoThrow<GolfCourseMapBrowserActivity>(renderer, mappedInput, file);
     if (!browser) {

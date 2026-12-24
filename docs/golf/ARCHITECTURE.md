@@ -121,7 +121,9 @@ src/golf/
 src/activities/golf/
   GolfHomeActivity.{h,cpp}         : UiListActivity
   GolfSetupActivity.{h,cpp}        : UiListActivity
-  GolfPlayerSetupActivity.{h,cpp}  : UiListActivity
+  GolfPlayerSetupActivity.{h,cpp}  : Activity + UiAppHost
+  GolfPlayerSetupRender.cpp        : New round controls and choice panels
+  GolfRoundSetupLayout.h           : setup display and touch rectangles
   GolfScoringActivity.{h,cpp}      : Activity + UiAppHost    <- the screen that matters
   GolfCardActivity.{h,cpp}         : Activity + UiAppHost
   GolfPlayerSelectActivity.{h,cpp} : UiListActivity

@@ -12,9 +12,11 @@
 #include "GolfRoundDecode.h"
 #include "GolfRoundRepairLog.h"
 
-bool loadGolfRoundFile(const char* path, GolfRound& out, GolfRoundFileInfo* info) {
+namespace {
+
+bool readRoundFile(const char* path, GolfRound& out, GolfRoundFileInfo* info, const bool preserveOutput) {
   if (!Storage.exists(path)) {
-    LOG_INF("GOLF", "Round file absent, using CSV summary: %s", path);
+    LOG_INF("GOLF", "Round file absent: %s", path);
     return false;
   }
 
@@ -24,15 +26,16 @@ bool loadGolfRoundFile(const char* path, GolfRound& out, GolfRoundFileInfo* info
     return false;
   }
 
-  // A 922-byte transactional staging value is unsafe on the activity task
-  // stack. One checked heap allocation keeps `out` unchanged on every failure.
-  auto loaded = makeUniqueNoThrow<GolfRound>();
-  if (!loaded) {
+  // Ordinary callers need transactional output; scans supply disposable scratch.
+  std::unique_ptr<GolfRound> staging;
+  if (preserveOutput) staging = makeUniqueNoThrow<GolfRound>();
+  if (preserveOutput && !staging) {
     LOG_ERR("GOLF", "OOM: GolfRound file decode (%u bytes)", static_cast<unsigned>(sizeof(GolfRound)));
     return false;
   }
+  GolfRound& loaded = staging ? *staging : out;
   GolfValidationResult validation{};
-  const GolfRoundDecodeStatus status = golfDecodeRoundJson(doc.as<JsonVariantConst>(), false, *loaded, validation);
+  const GolfRoundDecodeStatus status = golfDecodeRoundJson(doc.as<JsonVariantConst>(), false, loaded, validation);
   if (status != GolfRoundDecodeStatus::Ok) {
     if ((doc["v"] | 0) == 1) {
       LOG_ERR("GOLF", "Rejected v1 round file: in100 semantics changed in v2");
@@ -42,8 +45,8 @@ bool loadGolfRoundFile(const char* path, GolfRound& out, GolfRoundFileInfo* info
     return false;
   }
 
-  golfLogRoundRepairs(*loaded, validation);
-  out = *loaded;
+  golfLogRoundRepairs(loaded, validation);
+  if (staging) out = loaded;
   if (info != nullptr) {
     info->penaltiesRecorded = (doc["v"] | 0) >= 3;
     info->fairwaysRecorded = (doc["v"] | 0) >= 5;
@@ -52,5 +55,13 @@ bool loadGolfRoundFile(const char* path, GolfRound& out, GolfRoundFileInfo* info
   }
   return true;
 }
+
+}  // namespace
+
+bool loadGolfRoundFile(const char* path, GolfRound& out, GolfRoundFileInfo* info) {
+  return readRoundFile(path, out, info, true);
+}
+
+bool loadGolfRoundFileForScan(const char* path, GolfRound& out) { return readRoundFile(path, out, nullptr, false); }
 
 #endif

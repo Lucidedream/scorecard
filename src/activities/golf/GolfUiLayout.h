@@ -5,6 +5,7 @@
 #include <cstdint>
 
 #include "golf/GolfRound.h"
+#include "golf/GolfRules.h"
 
 class GfxRenderer;
 class MappedInputManager;
@@ -95,8 +96,10 @@ struct TileGeometry {
   fui::Rect label{};
 };
 constexpr TileGeometry tileGeometry(const fui::Rect rect) {
-  return {{static_cast<int16_t>(rect.x + (rect.width - 32) / 2), static_cast<int16_t>(rect.y + 16), 32, 32},
-          {rect.x, static_cast<int16_t>(rect.y + 54), rect.width, static_cast<int16_t>(rect.height - 58)}};
+  const auto contentHeight = minValue(rect.height, GOLF_TILE_STRIP_HEIGHT);
+  const int top = rect.y + (rect.height - contentHeight) / 2;
+  return {{static_cast<int16_t>(rect.x + (rect.width - 32) / 2), static_cast<int16_t>(top + 16), 32, 32},
+          {rect.x, static_cast<int16_t>(top + 54), rect.width, static_cast<int16_t>(contentHeight - 58)}};
 }
 struct DetailGeometry {
   fui::Rect box{};
@@ -316,8 +319,26 @@ constexpr fui::Rect fairwayChipRect(const fui::Rect row) {
 
 enum class CounterTapZone : uint8_t { None, Decrement, Centre, Increment, Fairway };
 
-constexpr uint8_t counterSelectionAfterTap(const uint8_t selected, const uint8_t tapped, const CounterTapZone zone) {
-  return zone == CounterTapZone::Fairway || zone == CounterTapZone::None ? selected : tapped;
+enum class CounterAction : uint8_t { None, Focus, Decrement, Confirm, Increment, Fairway, Mark };
+
+constexpr CounterAction counterAction(const GolfField selected, const GolfField tapped, const CounterTapZone zone,
+                                      const bool held) {
+  if (zone == CounterTapZone::None) return CounterAction::None;
+  if (zone == CounterTapZone::Fairway) return held ? CounterAction::None : CounterAction::Fairway;
+  if (held) return tapped == GolfField::Putts ? CounterAction::None : CounterAction::Mark;
+  if (selected != tapped) return CounterAction::Focus;
+  if (zone == CounterTapZone::Decrement) return CounterAction::Decrement;
+  if (zone == CounterTapZone::Increment) return CounterAction::Increment;
+  return CounterAction::Confirm;
+}
+
+constexpr fui::Rect scoringPlayerCell(const fui::Rect header) {
+  return {header.x, header.y, static_cast<int16_t>(minValue(header.width * 2 / 5, 220)), header.height};
+}
+
+constexpr uint8_t stepScoringHole(const uint8_t hole, const uint8_t count, const int delta) {
+  const int next = hole + delta;
+  return next >= 0 && next < count ? static_cast<uint8_t>(next) : hole;
 }
 
 constexpr CounterTapZone counterTapZoneAt(const fui::Rect band, const int x, const int y,
@@ -364,6 +385,22 @@ constexpr fui::Rect evenRow(const fui::Rect rect, const uint8_t count, const uin
   const int top = rect.y + (static_cast<int32_t>(rect.height) * index) / count;
   const int bottom = rect.y + (static_cast<int32_t>(rect.height) * (index + 1)) / count;
   return fui::Rect{rect.x, static_cast<int16_t>(top), rect.width, static_cast<int16_t>(bottom - top)};
+}
+
+// The last two actions change round state and stay separate from the tool tiles.
+constexpr fui::Rect roundMenuCell(fui::Rect body, const uint8_t count, const uint8_t index, const int16_t gap) {
+  if ((count != 5 && count != 6) || index >= count) return {};
+  const auto tools = count - 2;
+  const int16_t actionHeight = clampValue(body.height / 5, 56, 80);
+  if (index >= tools) {
+    body.y += body.height - actionHeight;
+    body.height = actionHeight;
+    return inset(tileCell(body, 2, index - tools), {0, gap, 0, gap});
+  }
+  body.height -= actionHeight + 2 * gap;
+  const auto row = evenRow(body, 2, index / 2);
+  const auto cell = tools == 3 && index == 2 ? row : tileCell(row, 2, index % 2);
+  return inset(cell, {gap, gap, gap, gap});
 }
 
 constexpr fui::Rect totalsCell(const fui::Rect rect, const uint8_t index) {
@@ -450,64 +487,6 @@ constexpr fui::Rect fairwayPromptRow(const fui::Rect sheet, const uint8_t row) {
   return {sheet.x, static_cast<int16_t>(sheet.y + 44 + row * 64), sheet.width, 64};
 }
 
-inline constexpr int PLAYER_COUNT_DOT_SIZE = 48;
-inline constexpr int PLAYER_COUNT_DOT_GAP = 20;
-inline constexpr int PLAYER_COUNT_BLOCK_GAP = 18;
-inline constexpr int PLAYER_COUNT_NEXT_GAP = 28;
-inline constexpr int PLAYER_COUNT_NEXT_HEIGHT = 64;
-
-struct PlayerCountTouchLayout {
-  fui::Rect group{};
-  fui::Rect question{};
-  fui::Rect value{};
-  fui::Rect unit{};
-  fui::Rect dots{};
-  fui::Rect next{};
-};
-
-constexpr PlayerCountTouchLayout makePlayerCountTouchLayout(const fui::Rect body, const int questionHeight,
-                                                            const int valueHeight, const int unitHeight) {
-  PlayerCountTouchLayout result{};
-  const int height = questionHeight + valueHeight + unitHeight + PLAYER_COUNT_BLOCK_GAP * 3 + PLAYER_COUNT_DOT_SIZE +
-                     PLAYER_COUNT_NEXT_GAP + PLAYER_COUNT_NEXT_HEIGHT;
-  int y = body.y + (body.height - height) / 2;
-  result.group = {body.x, static_cast<int16_t>(y), body.width, static_cast<int16_t>(height)};
-  result.question = {body.x, static_cast<int16_t>(y), body.width, static_cast<int16_t>(questionHeight)};
-  y += questionHeight + PLAYER_COUNT_BLOCK_GAP;
-  result.value = {body.x, static_cast<int16_t>(y), body.width, static_cast<int16_t>(valueHeight)};
-  y += valueHeight + PLAYER_COUNT_BLOCK_GAP;
-  result.unit = {body.x, static_cast<int16_t>(y), body.width, static_cast<int16_t>(unitHeight)};
-  y += unitHeight + PLAYER_COUNT_BLOCK_GAP;
-  const int dotsWidth = GOLF_MAX_PLAYERS * PLAYER_COUNT_DOT_SIZE + (GOLF_MAX_PLAYERS - 1) * PLAYER_COUNT_DOT_GAP;
-  result.dots = {static_cast<int16_t>(body.x + (body.width - dotsWidth) / 2), static_cast<int16_t>(y),
-                 static_cast<int16_t>(dotsWidth), PLAYER_COUNT_DOT_SIZE};
-  y += PLAYER_COUNT_DOT_SIZE + PLAYER_COUNT_NEXT_GAP;
-  const int nextWidth = maxValue(220, body.width * 3 / 5);
-  result.next = {static_cast<int16_t>(body.x + (body.width - nextWidth) / 2), static_cast<int16_t>(y),
-                 static_cast<int16_t>(nextWidth), PLAYER_COUNT_NEXT_HEIGHT};
-  return result;
-}
-
-constexpr fui::Rect playerCountDotRect(const PlayerCountTouchLayout& layout, const uint8_t index) {
-  if (index >= GOLF_MAX_PLAYERS) return {};
-  return {static_cast<int16_t>(layout.dots.x + index * (PLAYER_COUNT_DOT_SIZE + PLAYER_COUNT_DOT_GAP)), layout.dots.y,
-          PLAYER_COUNT_DOT_SIZE, PLAYER_COUNT_DOT_SIZE};
-}
-
-constexpr fui::Rect playerCountDotHitRect(const PlayerCountTouchLayout& layout, const uint8_t index) {
-  if (index >= GOLF_MAX_PLAYERS) return {};
-  const auto dot = playerCountDotRect(layout, index);
-  return {static_cast<int16_t>(dot.x - PLAYER_COUNT_DOT_GAP / 2), dot.y, PLAYER_COUNT_DOT_SIZE + PLAYER_COUNT_DOT_GAP,
-          dot.height};
-}
-
-constexpr uint8_t playerCountDotAt(const PlayerCountTouchLayout& layout, const int x, const int y) {
-  for (uint8_t index = 0; index < GOLF_MAX_PLAYERS; ++index) {
-    if (contains(playerCountDotHitRect(layout, index), x, y)) return index + 1;
-  }
-  return 0;
-}
-
 struct ScoringLayout {
   fui::Rect safe{};
   fui::Rect header{};
@@ -518,6 +497,14 @@ struct ScoringLayout {
   fui::Rect nineStrip{};
   bool valid = false;
 };
+
+enum class ScoringSwipe : uint8_t { None, Hole, Strip };
+
+// Swipes can start at either screen edge, beyond the drawing insets.
+constexpr ScoringSwipe scoringSwipeTarget(const ScoringLayout& layout, const int startY) {
+  if (startY < layout.hole.y || startY >= layout.nineStrip.y + layout.nineStrip.height) return ScoringSwipe::None;
+  return startY < layout.nineStrip.y ? ScoringSwipe::Hole : ScoringSwipe::Strip;
+}
 
 constexpr ScoringLayout makeScoringLayout(const fui::Rect safe, const int topPadding, const uint8_t focusedCounter,
                                           const bool hasPenalty, const int fontMinimumRowHeight) {

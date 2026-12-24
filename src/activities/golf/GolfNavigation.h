@@ -6,7 +6,6 @@ class ActivityManager;
 class Activity;
 class GfxRenderer;
 class MappedInputManager;
-struct GolfNineSelection;
 struct GolfCourseFile;
 
 // Front previous/next follows the rendered orientation. Side Up/Down callers
@@ -53,7 +52,7 @@ void golfSetSetupReturnContext(GolfPickerContext context);
 bool openGolfNewRound(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput);
 bool openGolfPickerParent(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput);
 bool startGolfCourse(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput,
-                     const GolfCourseFile& file, uint8_t nineCount);
+                     const GolfCourseFile& file);
 void golfSetInfoReturn(const GolfCourseFile& file, uint16_t selected);
 GolfHomeEntryDecision golfReadHomeEntry();
 constexpr bool golfShowPlayCourse(GolfHomeEntryDecision decision) { return decision.showNew; }
@@ -68,10 +67,6 @@ bool completeGolfEdit(ActivityManager& manager, GfxRenderer& renderer, MappedInp
 
 bool openGolfHome(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput);
 bool openGolfSetup(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput);
-bool openGolfNineSelect(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput,
-                        const GolfCourseFile& courseFile, GolfNineSelection selection);
-bool openGolfPlayerSetup(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput,
-                         const GolfCourseFile& courseFile, GolfNineSelection selection);
 bool openGolfCourseMap(Activity& parent, GfxRenderer& renderer, MappedInputManager& mappedInput);
 bool openGolfScoring(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput);
 bool resumeGolfRound(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput);

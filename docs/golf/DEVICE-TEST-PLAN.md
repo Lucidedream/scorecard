@@ -25,31 +25,57 @@ These layers are verified by reading only. No test suite can reach them:
    Expect Pebble Beach still listed, Sanyang absent, and a log line naming the file and
    `par must be 3 through 6`. This is a real test of the §5.1 validation path using a
    genuinely invalid fixture, and it proves one bad file cannot hide the others.
-3. **Course-selection feedback and roster gate.** Select Sanyang: setup must open with
-   P1 Noah already enabled on Blue, P2–P4 at *Not play*, and Complete immediately
-   available. Repeat with an exact White-only SD course: P1 must default White. Repeat
-   with `tees: ""` and no `yards`: both Blue and White must be selectable with zero
-   displayed yardages and P1 must default Blue. Finally try `tees: "Blue/White"`, then
-   an empty tee label with a nonzero yard array: neither may guess a tee, all four slots
-   stay disabled, and Complete stays disabled. Enable slot 0 and slot 2 manually on a
-   valid course and verify the stable disabled slot 1 is never compacted or renamed.
+3. **New round.** Copy `docs/golf/examples/sanyang-golf-club.json` to the courses
+   folder. Select Sanyang and check Out, In, par 72, one golfer and Blue (6,466 yd).
+   Choose four golfers, rename the second and select White (5,953 yd). Change to one
+   and back to four. The name and White tee must return. Selecting In for Front 9
+   swaps the order and changes the first Blue hole from 325 to 400 yd. Start with
+   three players and verify the fourth is absent. Also check the cases below.
+   - Try the catalog, My courses and course details. Back from a choice cancels it.
+     Back from setup restores the prior selection. No file is saved before Start.
+     A missing catalog course must show a load error and allow Back.
+   - Test a single nine, three or four nines, one and six tees, missing yardages,
+     long names and keyboard cancellation. Check the fixed nine and tee skip focus.
+   - In portrait, inverted and both landscape orientations, check the fourth player
+     and Start fit. Try touch, quick taps, remapped buttons, long presses and
+     release after closing the keyboard. Hold OK over Start and lift: the round
+     must not start until a separate tap. No gesture should activate two controls.
+   - Simulate a save failure on a test card. Verify the draft stays editable and a
+     retry opens hole 1. Check repeated setup exits for leaks and ghosting.
 4. **Score a turn, sleep, wake.** Enter a few strokes for slot 2, sleep via the power
    button, and wake. You must land **on the scoring screen at the same hole and player**,
    not on home, slot 0, or the reader. This exercises the v4 cursor and trigger 3.
+   - On X4 Pro check all four orientations. The nine strip ends at the bezel, with
+     no scoring footer. Select a counter: Right adds, Left subtracts or undoes
+     the latest marker on that field. Holding either acts once, without changing holes.
+     Swipe left for next and right for previous across the hole row, counters and
+     totals, including from the left edge. Keep the golfer and scores, stop at both
+     ends and never open the menu. Check holes 9–10, the fairway prompt and
+     switching players by tapping the name. A swipe on FW must not toggle it, a
+     tap still works, and a swipe on the bottom strip only pages the strip.
+   - Tap an inactive row to focus it. Test minus, plus and centre on the selected
+     row. Centre on To Score Zone accepts the par preview and advances the turn.
+     Hold In 100 or To Score Zone: Mark opens for that row without applying a mark
+     on lift. Check Putts and FW holds do nothing. Both sheets keep their controls.
+   - Tap each end of the hole row, including the yardage, to open the menu.
+     Swipe from the left edge in the menu to return. Open each tile and return.
+     Cancel Finish and Abandon and verify the same player and hole.
+     Editing offers Tips but no Send, with Save and Discard confirmations.
+     On a button-only board verify the original list and rocker scoring.
 5. **Auto-sleep survives too.** Repeat, but let the idle timeout sleep it rather than
    pressing power. Both paths route through `enterDeepSleep()`; confirm both.
 6. **Hard power loss.** Enter a turn, then hold power off / pull power without a clean
    sleep. On reboot you should lose at most the current player/hole counters — that is
    the accepted idle-flush window, not a reason for another slot to change.
 7. **Finish a round.** Confirm `/golf/rounds/round-NNNN-pebble-beach.json` and exactly
-   one `index.csv` row per enabled slot. With slots 0 and 2 enabled that means two rows,
+   one `index.csv` row per enabled slot. With three players expect three rows,
    carrying slot/name snapshots and the same group filename. Open the JSON and verify
    exactly four ordered player objects, shared par/SI, and no handicap/net field.
 8. **Player selector, group deletion, and collision.** History and Trends must each open
    a four-row P1–P4 selector; absent slots stay visible, disabled, and say the translated
    short *No rounds*. Front Next/Previous skips those rows, touch and Confirm cannot open
    one, and an all-absent selector still returns with Back. Open either present player's
-   History, delete the group, and return: both index rows and the one JSON must disappear,
+   History, delete the group, and return: all group index rows and the one JSON must disappear,
    the selector must rescan before showing old rows, and any slot whose last round was
    deleted must now be disabled. Then finish two more rounds and confirm both sequence
    files remain distinct; the safety suffix must still prevent overwrite if a sequence
@@ -60,10 +86,10 @@ These layers are verified by reading only. No test suite can reach them:
 9. **Focus and player legibility.** At arm's length in bright light, confirm both the
    focused field and current player are unambiguous. A counter press must never require
    guessing whose score will change.
-10. **Sparse-slot turn order.** With slots 0 and 2 enabled, advance from slot 0 to slot 2
+10. **Sparse-slot turn order.** Resume a legacy round with slots 0 and 2 enabled. Advance from slot 0 to slot 2
     on the same hole, then from slot 2 to slot 0 on the next hole. Slot 1 must never
     appear. At hole 18 the latter transition wraps to hole 1.
-11. **One-player compatibility.** Disable slots 1–3. Leaving `Out100` must advance one
+11. **One-player compatibility.** Choose one player. Leaving `Out100` must advance one
     hole exactly as before multiplayer; it must not spend an extra turn on the same hole.
 12. **Score isolation.** Give two players visibly different values, then add and remove
     counters and penalties for each. Revisit both turns and verify neither operation
@@ -79,6 +105,17 @@ These layers are verified by reading only. No test suite can reach them:
     show tabs or switch players on Left/Right. Trends keeps *Average over N rounds* in
     the content. Switch locale and verify the name is preserved while Player/Not
     play/Blue/White/No rounds labels translate normally.
+    First archive at least two complete 18-hole rounds per selected player so Trends
+    displays metrics. Then archive an 18-hole round where only one player completes
+    every hole: Rounds shows both players, while Trends excludes it only for the partial
+    player. Edit that player's missing score and reopen Trends; it now contributes to
+    every eligible metric. Missing or corrupt round detail must not contribute.
+    On X4/C3, with a backed-up synthetic index containing at least 50 selected-player
+    rows and some missing or corrupt round details, time repeated entries to Trends and
+    record internal free heap and largest free block before, at peak scan (using
+    temporary diagnostic instrumentation), and after leaving. Check for OOM, leaks,
+    fragmentation, and unacceptable delays; repeat with normal detail and verify more
+    than 50 KB internal free heap remains. Restore the backup after testing.
 16. **Ghosting.** After ~20 presses and several player transitions, the panel should
     remain clean; the ghost-clear still promotes every 8th paint.
 
@@ -105,7 +142,7 @@ These layers are verified by reading only. No test suite can reach them:
 
 ## A sensible first session
 
-Sit at home with the device and play nine imaginary holes with slots 0 and 2 enabled on
+Sit at home with the device and play nine imaginary holes with two players on
 different tees: alternate turns, intentionally leave one player/hole blank, sleep and
 wake at least twice, then finish. Repeat once to exercise sequence/collision handling.
 That covers roster stability, score isolation, v4 persistence, and resume without putting

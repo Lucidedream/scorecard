@@ -20,6 +20,8 @@ class GolfRoundMenuActivity final : public GolfUiListActivity {
   bool editing = false;
   int listCount() const override { return golfmenu::rowCount(editing); }
   void buildScreen(UiScreen& screen) override;
+  void drawTouchMenu(UiScreen& screen) const;
+  bool handleCustomInput() override;
   void activateIndex(int index) override;
   const char* headerTitle() const override;
   void drawChrome() override;

@@ -133,7 +133,6 @@ void ellipsize(const GfxRenderer& renderer, char* text, const size_t size, const
 void GolfScoringActivity::onEnter() {
   Activity::onEnter();
   resetUi();
-  touchStartValid = false;
   finishPromptShown = false;
   archiveFailed = false;
   if (session.isArchived()) {
@@ -259,7 +258,7 @@ void GolfScoringActivity::mutateCounter(const bool increment) {
 
 void GolfScoringActivity::removeOrDecrement() {
   if (rejectArchivedMutation()) return;
-  // Down on a field that has markers removes that field's most recent marker,
+  // Subtracting on a field with markers removes that field's most recent marker,
   // its shot, and its penalty strokes. Otherwise it is a plain decrement,
   // exactly as before. CONTRACTS-V2 §12.4.
   GolfPenaltyMutationStatus status;
@@ -304,15 +303,21 @@ golfui::FooterLabels GolfScoringActivity::footerLabels() const {
   return {tr(STR_GOLF_FOOTER_MENU), confirm, tr(STR_GOLF_FOOTER_PREVIOUS), tr(STR_GOLF_FOOTER_NEXT)};
 }
 
-void GolfScoringActivity::openPenaltyPicker() {
+void GolfScoringActivity::openPenaltyPicker(const GolfField field) {
   {
     RenderLock lock(*this);
+    focusedField = field;
     pickerRow = fairwayRowAvailable() ? PICKER_ROW_THIRD : 0;
     pickerHoleFull = false;
     pickerOpen = true;
   }
   renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);
   requestUpdate();
+}
+
+void GolfScoringActivity::stepHole(const int delta) {
+  const auto& round = session.getRound();
+  jumpToHole(golfui::stepScoringHole(round.currentHole, round.holeCount, delta));
 }
 
 void GolfScoringActivity::jumpToHole(const uint8_t hole) {
@@ -417,13 +422,7 @@ void GolfScoringActivity::handlePickerInput() {
   }
 
   if (!input.hasTap()) return;
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  const auto chrome = golfui::chromeLayout(renderer, mappedInput, 0, {}, true);
-  const GolfRound& round = session.getRound();
-  const GolfPlayerScore& score = round.players[round.currentPlayer].score;
-  const auto layout =
-      golfui::makeScoringLayout(chrome.safe, metrics.topPadding, static_cast<uint8_t>(focusedField),
-                                score.penaltyCount[round.currentHole] > 0, renderer.getLineHeight(UI_10_FONT_ID));
+  const auto layout = scoringLayout();
   const int noticeHeight = pickerHoleFull ? SHEET_NOTICE_H : 0;
   const int sheetHeight =
       golfui::clampValue(SHEET_TITLE_H + noticeHeight + SHEET_OPTION_H * rowCount, 0, layout.safe.height);
@@ -619,45 +618,19 @@ bool GolfScoringActivity::handleHomeGesture() {
   return !flushDirty();
 }
 
-void GolfScoringActivity::loop() {
-  if (!mappedInput.hasTouch()) {
-    handleScoringInput();
-    return;
-  }
-  int x = 0;
-  int y = 0;
-  const bool held = mappedInput.isScreenTouchHeld(x, y);
-  if (held && !touchStartValid) {
-    touchStart = freeink::ui::Point{static_cast<int16_t>(x), static_cast<int16_t>(y)};
-    touchStartValid = true;
-  }
-  handleScoringInput();
-  // Suppressed contacts may hide their release edge; absence clears those too.
-  if (mappedInput.wasScreenTouchReleased() || !mappedInput.isScreenTouchHeld(x, y)) touchStartValid = false;
-}
-
 bool GolfScoringActivity::handleNavigationSwipe() {
-  if (!mappedInput.hasTouch()) return false;
-  if (mappedInput.wasBackGesture()) return true;
-  const auto swipe = mappedInput.wasSwipe();
+  int startY = 0;
+  const auto swipe = mappedInput.wasSwipe(nullptr, &startY);
   if (swipe == MappedInputManager::SwipeDir::None) return false;
-  if (!touchStartValid || (swipe != MappedInputManager::SwipeDir::Left && swipe != MappedInputManager::SwipeDir::Right))
-    return true;
+  if (swipe != MappedInputManager::SwipeDir::Left && swipe != MappedInputManager::SwipeDir::Right) return true;
   const int delta = swipe == MappedInputManager::SwipeDir::Left ? 1 : -1;
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  const auto chrome = golfui::chromeLayout(renderer, mappedInput, 0, {}, true);
-  const GolfRound& round = session.getRound();
-  const GolfPlayerScore& score = round.players[round.currentPlayer].score;
-  const auto layout =
-      golfui::makeScoringLayout(chrome.safe, metrics.topPadding, static_cast<uint8_t>(focusedField),
-                                score.penaltyCount[round.currentHole] > 0, renderer.getLineHeight(UI_10_FONT_ID));
-  if (touchStart.x >= layout.hole.x && touchStart.x < layout.hole.right() && touchStart.y >= layout.hole.y &&
-      touchStart.y < layout.hole.bottom()) {
-    const int hole = static_cast<int>(round.currentHole) + delta;
-    if (hole >= 0 && hole < round.holeCount) jumpToHole(static_cast<uint8_t>(hole));
-  } else if (touchStart.x >= layout.nineStrip.x && touchStart.x < layout.nineStrip.right() &&
-             touchStart.y >= layout.nineStrip.y && touchStart.y < layout.nineStrip.bottom()) {
-    const uint8_t page = golfui::clampNineStripPage(static_cast<int>(nineStripPage) + delta, round.holeCount);
+  const auto layout = scoringLayout();
+  const auto target = golfui::scoringSwipeTarget(layout, startY);
+  if (target == golfui::ScoringSwipe::Hole) {
+    stepHole(delta);
+  } else if (target == golfui::ScoringSwipe::Strip) {
+    const uint8_t page =
+        golfui::clampNineStripPage(static_cast<int>(nineStripPage) + delta, session.getRound().holeCount);
     if (page != nineStripPage) {
       {
         RenderLock lock(*this);
@@ -784,7 +757,7 @@ void GolfScoringActivity::drawFairwayPrompt(const freeink::ui::Rect safe) const 
   golfui::drawFooter(renderer, mappedInput, fairwayPromptFooter(), true);
 }
 
-void GolfScoringActivity::handleScoringInput() {
+void GolfScoringActivity::loop() {
   if (session.isArchived()) {
     LOG_ERR("GOLF", "Leaving committed archive scoring surface");
     openGolfHome(activityManager, renderer, mappedInput);
@@ -798,20 +771,30 @@ void GolfScoringActivity::handleScoringInput() {
     handlePickerInput();
     return;
   }
-  golfui::FooterInput input(mappedInput, footerLabels(), true);
-  if (input.wasLongPressed(golfui::FooterAction::Back, MAP_LONGPRESS_MS)) {
-    openCourseMap();
+  const bool touch = mappedInput.hasTouch();
+  // On the scoring page a right swipe is Previous, even at the Back edge.
+  if (touch && handleNavigationSwipe()) return;
+  // FooterInput consumes long presses, so route scoring holds before constructing it.
+  int x = 0, y = 0;
+  if (touch && mappedInput.wasScreenLongPress(x, y)) {
+    handleScoringTouch(x, y, true);
     return;
   }
-  if (input.wasReleased(golfui::FooterAction::Back)) {
-    openRoundMenu();
-    return;
-  }
-  if (handleNavigationSwipe()) return;
-  const int frontDelta = input.releasedFrontNavigationDelta();
-  if (frontDelta != 0) {
-    changeTurn(frontDelta > 0);
-    return;
+  golfui::FooterInput input(mappedInput, footerLabels());
+  if (!touch) {
+    if (input.wasLongPressed(golfui::FooterAction::Back, MAP_LONGPRESS_MS)) {
+      openCourseMap();
+      return;
+    }
+    if (input.wasReleased(golfui::FooterAction::Back)) {
+      openRoundMenu();
+      return;
+    }
+    const int frontDelta = input.releasedFrontNavigationDelta();
+    if (frontDelta != 0) {
+      changeTurn(frontDelta > 0);
+      return;
+    }
   }
 
   // Field control (CONTRACTS-V2 §12.6). powerCyclesField() partitions every
@@ -828,14 +811,12 @@ void GolfScoringActivity::handleScoringInput() {
     }
     if (golfConfirmFromFrontButton(input.wasReleased(golfui::FooterAction::Confirm),
                                    mappedInput.wasReleased(MappedInputManager::Button::Power))) {
-      // No-op on Putts: the sheet has nothing to offer there (§31.2). Power
-      // still cycles and the rocker still counts, so §12.6 holds.
-      if (markSheetOpensOnFocusedField()) openPenaltyPicker();
+      if (markSheetOpensOnFocusedField()) openPenaltyPicker(focusedField);
       return;
     }
   } else {
     if (input.wasLongPressed(golfui::FooterAction::Confirm, PICKER_LONGPRESS_MS)) {
-      if (markSheetOpensOnFocusedField()) openPenaltyPicker();
+      if (markSheetOpensOnFocusedField()) openPenaltyPicker(focusedField);
       return;
     }
     if (golfConfirmFromFrontButton(input.wasReleased(golfui::FooterAction::Confirm),
@@ -846,65 +827,77 @@ void GolfScoringActivity::handleScoringInput() {
   }
 
   if (input.hasTap()) {
-    const auto& metrics = UITheme::getInstance().getMetrics();
-    const auto chrome = golfui::chromeLayout(renderer, mappedInput, 0, {}, true);
-    const GolfRound& round = session.getRound();
-    const GolfPlayerScore& score = round.players[round.currentPlayer].score;
-    const auto layout =
-        golfui::makeScoringLayout(chrome.safe, metrics.topPadding, static_cast<uint8_t>(focusedField),
-                                  score.penaltyCount[round.currentHole] > 0, renderer.getLineHeight(UI_10_FONT_ID));
-    if (input.tapIn(layout.hole)) return;
-    if (input.tapIn(layout.nineStrip)) {
-      const auto tap = input.tapPoint();
-      const int hole = golfui::nineStripHoleAt(layout.nineStrip, nineStripPage, round.holeCount, tap.x, tap.y);
-      if (hole >= 0) jumpToHole(static_cast<uint8_t>(hole));
-      return;
-    }
-    for (uint8_t counter = 0; counter < 3; ++counter) {
-      if (!input.tapIn(layout.counters[counter])) continue;
-      const freeink::ui::Point tap = input.tapPoint();
-      const bool hasFairwayChip =
-          counter == static_cast<uint8_t>(GolfField::Out100) && golfFairwayChipVisible(round, round.currentHole);
-      const auto zone = golfui::counterTapZoneAt(layout.counters[counter], tap.x, tap.y, hasFairwayChip);
-      const auto selection =
-          static_cast<GolfField>(golfui::counterSelectionAfterTap(static_cast<uint8_t>(focusedField), counter, zone));
-      if (zone == golfui::CounterTapZone::Fairway) {
-        toggleFairwayHit();
-        return;
-      }
-      if (focusedField != selection) {
-        {
-          RenderLock lock(*this);
-          focusedField = selection;
-        }
-        requestUpdate();
-      } else {
-        if (zone == golfui::CounterTapZone::Decrement) {
-          removeOrDecrement();
-        } else if (zone == golfui::CounterTapZone::Increment) {
-          mutateCounter(true);
-        }
-      }
-      return;
-    }
+    const auto tap = input.tapPoint();
+    handleScoringTouch(tap.x, tap.y, false);
+    return;
   }
 
-  if (mappedInput.wasPressed(MappedInputManager::Button::Up)) {
+  using Button = MappedInputManager::Button;
+  // The X4 Pro reports its physical Left and Right keys as Up and Down.
+  const auto add = touch ? Button::Down : Button::Up;
+  const auto subtract = touch ? Button::Up : Button::Down;
+  if (mappedInput.wasPressed(add) ||
+      (!touch && mappedInput.isPressed(add) && mappedInput.getHeldTime() >= REPEAT_START_MS &&
+       millis() - lastRepeatAt >= REPEAT_INTERVAL_MS)) {
     lastRepeatAt = millis();
     mutateCounter(true);
     return;
   }
-  if (mappedInput.isPressed(MappedInputManager::Button::Up) && mappedInput.getHeldTime() >= REPEAT_START_MS &&
-      millis() - lastRepeatAt >= REPEAT_INTERVAL_MS) {
-    lastRepeatAt = millis();
-    mutateCounter(true);
-    return;
-  }
-  if (mappedInput.wasPressed(MappedInputManager::Button::Down)) {
+  if (mappedInput.wasPressed(subtract)) {
     removeOrDecrement();
     return;
   }
   if (isGolfRoundDirty() && millis() - lastChangeAt >= IDLE_SAVE_MS) flushDirty();
+}
+
+void GolfScoringActivity::handleScoringTouch(const int x, const int y, const bool held) {
+  const auto layout = scoringLayout();
+  const GolfRound& round = session.getRound();
+  if (!held && golfui::contains(layout.hole, x, y)) {
+    openRoundMenu();
+    return;
+  }
+  if (!held && golfui::contains(golfui::scoringPlayerCell(layout.header), x, y)) {
+    const auto next = golfNextEnabledPlayer(round, round.currentPlayer);
+    if (next != GolfRound::NO_PLAYER && next != round.currentPlayer) requestHoleChange(round.currentHole, next);
+    return;
+  }
+  if (!held && golfui::contains(layout.nineStrip, x, y)) {
+    const int hole = golfui::nineStripHoleAt(layout.nineStrip, nineStripPage, round.holeCount, x, y);
+    if (hole >= 0) jumpToHole(static_cast<uint8_t>(hole));
+    return;
+  }
+  for (uint8_t counter = 0; counter < 3; ++counter) {
+    if (!golfui::contains(layout.counters[counter], x, y)) continue;
+    const auto field = static_cast<GolfField>(counter);
+    const bool hasFairwayChip = field == GolfField::Out100 && golfFairwayChipVisible(round, round.currentHole);
+    const auto zone = golfui::counterTapZoneAt(layout.counters[counter], x, y, hasFairwayChip);
+    switch (golfui::counterAction(focusedField, field, zone, held)) {
+      case golfui::CounterAction::Focus: {
+        RenderLock lock(*this);
+        focusedField = field;
+        requestUpdate();
+        return;
+      }
+      case golfui::CounterAction::Mark:
+        openPenaltyPicker(field);
+        return;
+      case golfui::CounterAction::Confirm:
+        handleConfirm();
+        return;
+      case golfui::CounterAction::Fairway:
+        toggleFairwayHit();
+        return;
+      case golfui::CounterAction::Decrement:
+        removeOrDecrement();
+        return;
+      case golfui::CounterAction::Increment:
+        mutateCounter(true);
+        return;
+      case golfui::CounterAction::None:
+        return;
+    }
+  }
 }
 
 void GolfScoringActivity::drawStatusBar(const golfui::ScoringLayout& layout) const {
@@ -912,20 +905,34 @@ void GolfScoringActivity::drawStatusBar(const golfui::ScoringLayout& layout) con
   const GolfPlayer& player = round.players[round.currentPlayer];
   golfFormatPlayerLabel(round.currentPlayer, player.name, tr(STR_GOLF_PLAYER_LABEL_FORMAT), statusPlayerLabel,
                         sizeof(statusPlayerLabel));
-  snprintf(statusTitle, sizeof(statusTitle), tr(STR_GOLF_PLAYER_CONTEXT_FORMAT), statusPlayerLabel,
-           archiveFailed                              ? tr(STR_GOLF_ARCHIVE_ERROR)
-           : (saveFailed || hasGolfRoundSaveFailed()) ? tr(STR_GOLF_SAVE_ERROR)
-                                                      : round.courseName);
+  auto header = layout.header;
+  const char* context = archiveFailed                              ? tr(STR_GOLF_ARCHIVE_ERROR)
+                        : (saveFailed || hasGolfRoundSaveFailed()) ? tr(STR_GOLF_SAVE_ERROR)
+                                                                   : round.courseName;
+  if (mappedInput.hasTouch() && golfEnabledPlayerCount(round) > 1) {
+    const auto cell = golfui::scoringPlayerCell(header);
+    const int gap = UITheme::getInstance().getMetrics().verticalSpacing;
+    const auto& icon = icon_chevron_right_24;
+    ellipsize(renderer, statusPlayerLabel, sizeof(statusPlayerLabel), cell.width - icon.w - 2 * gap);
+    renderer.drawText(UI_12_FONT_ID, cell.x + gap, cell.y + (cell.height - renderer.getLineHeight(UI_12_FONT_ID)) / 2,
+                      statusPlayerLabel, true, EpdFontFamily::BOLD);
+    blitIcon(renderer, icon, cell.right() - icon.w, cell.y + (cell.height - icon.h) / 2, true);
+    renderer.drawLine(cell.x, cell.bottom() - 1, cell.right() - 1, cell.bottom() - 1);
+    header.x += cell.width;
+    header.width -= cell.width;
+    snprintf(statusTitle, sizeof(statusTitle), "%s", context);
+  } else {
+    snprintf(statusTitle, sizeof(statusTitle), tr(STR_GOLF_PLAYER_CONTEXT_FORMAT), statusPlayerLabel, context);
+  }
   if (session.isEditing()) {
     char date[GOLF_DATE_BUFFER_SIZE];
     if (!golfFormatDate(round.dateYmd, date, sizeof(date))) snprintf(date, sizeof(date), "%s", tr(STR_GOLF_EM_DASH));
     snprintf(statusTitle, sizeof(statusTitle), tr(STR_GOLF_EDITING_FORMAT), date);
   }
-  ellipsize(renderer, statusTitle, sizeof(statusTitle),
-            layout.header.width > 135 ? layout.header.width - 135 : layout.header.width);
+  ellipsize(renderer, statusTitle, sizeof(statusTitle), header.width > 135 ? header.width - 135 : header.width);
   const char* right = nullptr;
   if (halClock.isAvailable() && halClock.formatTime(statusTime, sizeof(statusTime))) right = statusTime;
-  golfui::drawHeader(renderer, layout.header, statusTitle, right);
+  golfui::drawHeader(renderer, header, statusTitle, right);
 }
 
 void GolfScoringActivity::drawHoleBand(const golfui::ScoringLayout& layout) const {
@@ -937,8 +944,13 @@ void GolfScoringActivity::drawHoleBand(const golfui::ScoringLayout& layout) cons
   const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
   renderer.drawText(UI_10_FONT_ID, rect.x + padding, rect.y + 4, tr(STR_GOLF_HOLE), true, EpdFontFamily::BOLD);
   const int digitHeight = golfui::scoringHoleDigitHeight(rect.height, lineHeight);
-  golfDrawLargeNumber(renderer, rect.x + rect.width / 4, golfui::scoringHoleDigitTop(rect, digitHeight), digitHeight,
-                      hole + 1);
+  const int numberX = rect.x + rect.width / 4;
+  golfDrawLargeNumber(renderer, numberX, golfui::scoringHoleDigitTop(rect, digitHeight), digitHeight, hole + 1);
+  if (mappedInput.hasTouch()) {
+    const int dotsX = numberX + digitHeight * 2 / 3 + 8;
+    const int dotsY = golfui::scoringHoleDigitTop(rect, digitHeight) + digitHeight / 2;
+    for (int dot = 0; dot < 3; ++dot) renderer.fillRect(dotsX + dot * 8, dotsY - 2, 4, 4);
+  }
   char text[32];
   const int right = rect.x + rect.width - padding;
   if (rect.height < lineHeight * 3 + 4) {
@@ -1196,7 +1208,7 @@ void GolfScoringActivity::drawNineStrip(const golfui::ScoringLayout& layout) con
   drawHoleCells(layout.nineStrip, static_cast<uint8_t>(page * golfui::HOLE_STRIP_PAGE_SIZE));
 }
 
-void GolfScoringActivity::drawFooter() const { golfui::drawFooter(renderer, mappedInput, footerLabels(), true); }
+void GolfScoringActivity::drawFooter() const { golfui::drawFooter(renderer, mappedInput, footerLabels()); }
 
 void GolfScoringActivity::drawPenaltyPicker(const freeink::ui::Rect safe) const {
   const GolfRound& round = session.getRound();
@@ -1291,22 +1303,26 @@ void GolfScoringActivity::drawPenaltyPicker(const freeink::ui::Rect safe) const 
   golfui::drawFooterTwo(renderer, mappedInput, tr(STR_GOLF_FOOTER_BACK), tr(STR_GOLF_FOOTER_CONFIRM), true);
 }
 
-void GolfScoringActivity::render(RenderLock&&) {
-  renderer.clearScreen();
+golfui::ScoringLayout GolfScoringActivity::scoringLayout() const {
   const auto& metrics = UITheme::getInstance().getMetrics();
-  const auto chrome = golfui::chromeLayout(renderer, mappedInput, 0, {}, true);
+  const auto chrome = golfui::chromeLayout(renderer, mappedInput, 0, {}, pickerOpen || fairwayPromptPlayers != 0);
   const GolfRound& round = session.getRound();
   const GolfPlayerScore& score = round.players[round.currentPlayer].score;
   const bool hasPenalty = score.penaltyCount[round.currentHole] > 0;
-  const auto layout = golfui::makeScoringLayout(chrome.safe, metrics.topPadding, static_cast<uint8_t>(focusedField),
-                                                hasPenalty, renderer.getLineHeight(UI_10_FONT_ID));
+  return golfui::makeScoringLayout(chrome.safe, metrics.topPadding, static_cast<uint8_t>(focusedField), hasPenalty,
+                                   renderer.getLineHeight(UI_10_FONT_ID));
+}
+
+void GolfScoringActivity::render(RenderLock&&) {
+  renderer.clearScreen();
+  const auto layout = scoringLayout();
   drawStatusBar(layout);
   drawHoleBand(layout);
   drawCounters(layout);
   drawPenaltyBand(layout);
   drawTotals(layout);
   drawNineStrip(layout);
-  drawFooter();
+  if (!pickerOpen && !fairwayPromptPlayers) drawFooter();
   if (pickerOpen) drawPenaltyPicker(layout.safe);
   if (fairwayPromptPlayers) drawFairwayPrompt(layout.safe);
   ++paintCount;

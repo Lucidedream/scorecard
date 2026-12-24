@@ -37,7 +37,8 @@ void mixPercentTenths(const uint32_t parts[4], uint32_t output[4]) {
 
 }  // namespace
 
-GolfTrendStats golfCalculateTrends(const GolfHistoryReader& history) {
+GolfTrendStats golfCalculateTrends(const GolfHistoryReader& history, const GolfTrendRoundComplete isComplete,
+                                   void* context) {
   GolfTrendStats result{};
   uint32_t strokes = 0;
   uint32_t putts = 0;
@@ -57,7 +58,7 @@ GolfTrendStats golfCalculateTrends(const GolfHistoryReader& history) {
 
   for (uint8_t index = 0; index < history.count(); ++index) {
     const GolfHistoryEntry& entry = history.newest(index);
-    if (entry.holes != 18) continue;
+    if (entry.holes != 18 || !isComplete(index, context)) continue;
 
     ++result.rounds;
     strokes += entry.strokes;

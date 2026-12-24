@@ -51,7 +51,7 @@ GolfTrendStats calculate(const std::string& rows, const uint8_t playerSlot = 0) 
   const std::string input = std::string(HEADER) + rows;
   history.feed(input.data(), input.size());
   history.finish();
-  return golfCalculateTrends(history);
+  return golfCalculateTrends(history, [](uint8_t, void*) { return true; }, nullptr);
 }
 
 }  // namespace

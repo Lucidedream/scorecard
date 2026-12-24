@@ -101,7 +101,7 @@ void GolfSetupActivity::activateIndex(const int index) {
   auto context = golfSetupReturnContext();
   context.selected = index;
   golfSetSetupReturnContext(context);
-  startGolfCourse(activityManager, renderer, mappedInput, course.file, course.nineCount);
+  startGolfCourse(activityManager, renderer, mappedInput, course.file);
 }
 
 void GolfSetupActivity::buildScreen(UiScreen& screen) {

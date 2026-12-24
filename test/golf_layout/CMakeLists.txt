@@ -1,5 +1,6 @@
 add_executable(golf_layout_tests
   test_golf_layout.cpp
+  test_golf_round_setup_layout.cpp
   ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp
 )
 

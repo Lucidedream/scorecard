@@ -20,7 +20,7 @@ struct GolfTrendStats {
   uint32_t puttingPercentTenths = 0;
   uint32_t penaltyPercentTenths = 0;
 
-  // The complete four-bucket mix folds over the 18-hole rounds that actually
+  // The complete four-bucket mix folds over the completed rounds that actually
   // recorded penalty data. Older rounds are excluded from every mix bucket.
   uint8_t penaltyRounds = 0;
   bool showsPenalties = false;
@@ -30,7 +30,7 @@ struct GolfTrendStats {
 
   // FIR and GIR fold independently of the penalty mix: a v4-era round carries a
   // derived GIR but never a fairway record, so each has its own round count and
-  // "shows" gate (>= 2 qualifying 18-hole rounds).
+  // "shows" gate (>= 2 qualifying completed rounds).
   uint32_t firPercentTenths = 0;
   uint32_t girPercentTenths = 0;
   uint8_t firRounds = 0;
@@ -42,6 +42,6 @@ struct GolfTrendStats {
   bool enoughMixRounds() const { return penaltyRounds >= 2; }
 };
 
-// `history` must have been reset for one stable player slot; no cross-slot
-// aggregation is performed here.
-GolfTrendStats golfCalculateTrends(const GolfHistoryReader& history);
+// The non-null callback verifies the selected player's saved detail for each candidate.
+using GolfTrendRoundComplete = bool (*)(uint8_t newestIndex, void* context);
+GolfTrendStats golfCalculateTrends(const GolfHistoryReader& history, GolfTrendRoundComplete isComplete, void* context);

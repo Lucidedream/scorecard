@@ -244,62 +244,128 @@ TEST(GolfUiLayout, NineStripPageCountAndClampNeverWrap) {
   }
 }
 
-TEST(GolfPlayerSetupPolicy, EveryPlayerCountReviewsRoster) {
+TEST(GolfPlayerSetupPolicy, DefaultSoloSetupEnablesOnlyPlayerOne) {
+  GolfCourse course{};
+  course.teeCount = 2;
+  golfSetTeeString(course.tees[0].name, "White");
+  golfSetTeeString(course.tees[1].name, "Blue");
   GolfRound round{};
   initializeGolfPlayerDefaults(round);
+  GolfPlayerTeeCache cache{};
+  golfResetPlayerTeeCache(cache, golfFindPlayerTeeIndex(course, "Blue"));
+  uint8_t playerCount = 0;
 
-  for (uint8_t count = 1; count <= GOLF_MAX_PLAYERS; ++count) {
-    EXPECT_EQ(golfPlayerSetupNext(count), GolfPlayerSetupNext::ReviewRoster);
-  }
+  golfSetPlayerCount(round, playerCount, 1, course, cache);
 
-  golfApplyPlayerCount(round, 3, "Blue");
-  for (uint8_t slot = 0; slot < GOLF_MAX_PLAYERS; ++slot) {
-    EXPECT_STREQ(round.players[slot].tee, slot < 3 ? "Blue" : "");
-  }
+  EXPECT_EQ(playerCount, 1);
+  EXPECT_EQ(golfEnabledPlayerCount(round), 1);
+  EXPECT_STREQ(round.players[0].tee, "Blue");
   EXPECT_STREQ(round.players[0].name, "Noah");
-  EXPECT_STREQ(round.players[1].name, "Player 2");
-  EXPECT_STREQ(round.players[2].name, "Player 3");
-  EXPECT_STREQ(round.players[3].name, "Player 4");
+  for (uint8_t slot = 1; slot < GOLF_MAX_PLAYERS; ++slot) {
+    EXPECT_STREQ(round.players[slot].tee, "");
+    EXPECT_STREQ(round.players[slot].name, GOLF_DEFAULT_PLAYER_NAMES[slot]);
+  }
 }
 
-TEST(GolfPlayerSetupPolicy, DefaultSoloSetupReviewsRosterWithPlayerOneEnabled) {
+TEST(GolfPlayerSetupPolicy, CountChangesRetainTeeChoicesAndNames) {
+  GolfCourse course{};
+  course.teeCount = 2;
+  golfSetTeeString(course.tees[0].name, "Blue");
+  golfSetTeeString(course.tees[1].name, "White");
   GolfRound round{};
   initializeGolfPlayerDefaults(round);
+  GolfPlayerTeeCache cache{};
+  golfResetPlayerTeeCache(cache, 0);
   uint8_t playerCount = 1;
-  golfSetPlayerCount(round, playerCount, 1, "Blue");
+  golfSetPlayerCount(round, playerCount, 4, course, cache);
+  strcpy(round.players[1].name, "Alice");
+  ASSERT_TRUE(golfSetPlayerTee(round, playerCount, 1, 1, course, cache));
+  ASSERT_TRUE(golfSetPlayerTee(round, playerCount, 3, 1, course, cache));
 
-  ASSERT_EQ(golfPlayerSetupNext(playerCount), GolfPlayerSetupNext::ReviewRoster);
-  EXPECT_STREQ(round.players[0].tee, "Blue");
+  golfSetPlayerCount(round, playerCount, 1, course, cache);
+  EXPECT_EQ(golfEnabledPlayerCount(round), 1);
   for (uint8_t slot = 1; slot < GOLF_MAX_PLAYERS; ++slot) {
     EXPECT_STREQ(round.players[slot].tee, "");
   }
-}
+  EXPECT_STREQ(round.players[1].name, "Alice");
+  EXPECT_EQ(cache[1], 1);
+  EXPECT_EQ(cache[3], 1);
 
-TEST(GolfPlayerSetupPolicy, SteppingAwayAndBackLeavesExactlyOneEnabledPlayer) {
-  GolfRound round{};
-  initializeGolfPlayerDefaults(round);
-  uint8_t playerCount = 1;
-  golfSetPlayerCount(round, playerCount, 1, "Blue");
-  golfSetPlayerCount(round, playerCount, golfStepPlayerCount(playerCount, 1), "Blue");
-  golfSetPlayerCount(round, playerCount, golfStepPlayerCount(playerCount, -1), "Blue");
-
-  EXPECT_EQ(playerCount, 1);
-  for (uint8_t slot = 0; slot < GOLF_MAX_PLAYERS; ++slot) {
-    EXPECT_STREQ(round.players[slot].tee, slot == 0 ? "Blue" : "");
-  }
+  golfSetPlayerCount(round, playerCount, 4, course, cache);
+  EXPECT_EQ(golfEnabledPlayerCount(round), 4);
+  EXPECT_STREQ(round.players[0].tee, "Blue");
+  EXPECT_STREQ(round.players[1].tee, "White");
+  EXPECT_STREQ(round.players[2].tee, "Blue");
+  EXPECT_STREQ(round.players[3].tee, "White");
+  EXPECT_STREQ(round.players[1].name, "Alice");
 }
 
 TEST(GolfPlayerSetupPolicy, CountsEnableExactlyThatManyPlayers) {
-  for (uint8_t count = 2; count <= GOLF_MAX_PLAYERS; ++count) {
-    GolfRound round{};
-    initializeGolfPlayerDefaults(round);
-    uint8_t playerCount = 1;
-    golfSetPlayerCount(round, playerCount, count, "Blue");
+  GolfCourse course{};
+  course.teeCount = 1;
+  golfSetTeeString(course.tees[0].name, "Blue");
+  GolfRound round{};
+  initializeGolfPlayerDefaults(round);
+  GolfPlayerTeeCache cache{};
+  golfResetPlayerTeeCache(cache, 0);
+  uint8_t playerCount = 1;
 
+  for (uint8_t count = 1; count <= GOLF_MAX_PLAYERS; ++count) {
+    golfSetPlayerCount(round, playerCount, count, course, cache);
     EXPECT_EQ(playerCount, count);
+    EXPECT_EQ(golfEnabledPlayerCount(round), count);
     for (uint8_t slot = 0; slot < GOLF_MAX_PLAYERS; ++slot) {
       EXPECT_STREQ(round.players[slot].tee, slot < count ? "Blue" : "");
     }
+  }
+  golfSetPlayerCount(round, playerCount, 0, course, cache);
+  EXPECT_EQ(golfEnabledPlayerCount(round), 1);
+  golfSetPlayerCount(round, playerCount, GOLF_MAX_PLAYERS + 1, course, cache);
+  EXPECT_EQ(golfEnabledPlayerCount(round), GOLF_MAX_PLAYERS);
+}
+
+TEST(GolfPlayerSetupPolicy, InvalidTeeChangesLeaveRememberedChoicesIntact) {
+  GolfCourse course{};
+  course.teeCount = 2;
+  golfSetTeeString(course.tees[0].name, "Blue");
+  golfSetTeeString(course.tees[1].name, "White");
+  GolfRound round{};
+  GolfPlayerTeeCache cache{};
+  golfResetPlayerTeeCache(cache, 0);
+  uint8_t playerCount = 1;
+  golfSetPlayerCount(round, playerCount, 1, course, cache);
+  ASSERT_TRUE(golfSetPlayerTee(round, playerCount, 0, 1, course, cache));
+
+  EXPECT_FALSE(golfSetPlayerTee(round, playerCount, 0, 2, course, cache));
+  EXPECT_FALSE(golfSetPlayerTee(round, playerCount, 1, 1, course, cache));
+  EXPECT_FALSE(golfSetPlayerTee(round, playerCount, GOLF_MAX_PLAYERS, 0, course, cache));
+  EXPECT_EQ(cache[0], 1);
+  EXPECT_EQ(cache[1], 0);
+  EXPECT_STREQ(round.players[0].tee, "White");
+  EXPECT_STREQ(round.players[1].tee, "");
+}
+
+TEST(GolfPlayerSetupPolicy, NewCourseResetDiscardsRememberedTees) {
+  GolfCourse course{};
+  course.teeCount = GOLF_MAX_TEES;
+  golfSetTeeString(course.tees[0].name, "White");
+  golfSetTeeString(course.tees[5].name, "Blue");
+  GolfRound round{};
+  GolfPlayerTeeCache cache{};
+  golfResetPlayerTeeCache(cache, 0);
+  uint8_t playerCount = 1;
+  golfSetPlayerCount(round, playerCount, 4, course, cache);
+  ASSERT_TRUE(golfSetPlayerTee(round, playerCount, 1, 5, course, cache));
+  ASSERT_EQ(golfFindPlayerTeeIndex(course, "Blue"), 5);
+  EXPECT_EQ(golfFindPlayerTeeIndex(course, "Missing"), UINT8_MAX);
+  EXPECT_EQ(golfFindPlayerTeeIndex(course, ""), UINT8_MAX);
+
+  golfResetPlayerTeeCache(cache, golfFindPlayerTeeIndex(course, "Blue"));
+  golfSetPlayerCount(round, playerCount, 1, course, cache);
+  golfSetPlayerCount(round, playerCount, 4, course, cache);
+  for (uint8_t slot = 0; slot < GOLF_MAX_PLAYERS; ++slot) {
+    EXPECT_EQ(cache[slot], 5);
+    EXPECT_STREQ(round.players[slot].tee, "Blue");
   }
 }
 
@@ -536,8 +602,8 @@ TEST(GolfBlocks, HubAndCourseInfoUseMainMenuStripHeightAndLabelGeometry) {
 TEST(GolfFooterless, PlayerSetupHasNoTouchFooterAndKeepsX4Hints) {
   constexpr fui::Rect screen{0, 0, 480, 800};
   constexpr fui::Rect physicalHints{0, 0, 480, 760};
-  for (const auto phase :
-       {GolfPlayerSetupPhase::Count, GolfPlayerSetupPhase::Players, GolfPlayerSetupPhase::TeeChoice}) {
+  for (const auto phase : {GolfPlayerSetupPhase::Setup, GolfPlayerSetupPhase::Count, GolfPlayerSetupPhase::Front,
+                           GolfPlayerSetupPhase::Back, GolfPlayerSetupPhase::Tee}) {
     const bool keep = golfPlayerSetupKeepsTouchFooter(phase);
     EXPECT_FALSE(keep);
     const auto safe = golfui::footerSafeRect(screen, physicalHints, true, keep);
@@ -640,10 +706,81 @@ TEST(GolfFairwayLayout, ChipTapKeepsSelectionRegardlessOfFocusedCounter) {
   const auto chip = golfui::fairwayChipRect(row);
   const auto zone = golfui::counterTapZoneAt(row, chip.x, chip.y, true);
   ASSERT_EQ(zone, golfui::CounterTapZone::Fairway);
-  for (uint8_t selected = 0; selected < 3; ++selected) {
-    EXPECT_EQ(golfui::counterSelectionAfterTap(selected, 2, zone), selected);
-    EXPECT_EQ(golfui::counterSelectionAfterTap(selected, 2, golfui::CounterTapZone::Centre), 2);
-    EXPECT_EQ(golfui::counterSelectionAfterTap(selected, 2, golfui::CounterTapZone::Increment), 2);
+  for (const auto selected : {GolfField::Putts, GolfField::In100, GolfField::Out100}) {
+    EXPECT_EQ(golfui::counterAction(selected, GolfField::Out100, zone, false), golfui::CounterAction::Fairway);
+    EXPECT_EQ(golfui::counterAction(selected, GolfField::Out100, zone, true), golfui::CounterAction::None);
+  }
+}
+
+TEST(GolfScoringTouch, FirstTapOnlySelectsAndHoldTargetsThePressedField) {
+  using Zone = golfui::CounterTapZone;
+  using Action = golfui::CounterAction;
+  for (const auto zone : {Zone::Decrement, Zone::Centre, Zone::Increment}) {
+    EXPECT_EQ(golfui::counterAction(GolfField::Putts, GolfField::Out100, zone, false), Action::Focus);
+    EXPECT_EQ(golfui::counterAction(GolfField::Putts, GolfField::Out100, zone, true), Action::Mark);
+    EXPECT_EQ(golfui::counterAction(GolfField::Out100, GolfField::In100, zone, true), Action::Mark);
+    EXPECT_EQ(golfui::counterAction(GolfField::In100, GolfField::Putts, zone, true), Action::None);
+  }
+  for (const auto field : {GolfField::Putts, GolfField::In100, GolfField::Out100}) {
+    EXPECT_EQ(golfui::counterAction(field, field, Zone::Centre, false), Action::Confirm);
+    EXPECT_EQ(golfui::counterAction(field, field, Zone::Decrement, false), Action::Decrement);
+    EXPECT_EQ(golfui::counterAction(field, field, Zone::Increment, false), Action::Increment);
+  }
+}
+
+TEST(GolfScoringTouch, HoleStepsStopAtBothEndsAndCrossTheNineBoundary) {
+  EXPECT_EQ(golfui::stepScoringHole(0, 18, -1), 0);
+  EXPECT_EQ(golfui::stepScoringHole(8, 9, 1), 8);
+  EXPECT_EQ(golfui::stepScoringHole(8, 18, 1), 9);
+  EXPECT_EQ(golfui::stepScoringHole(9, 18, -1), 8);
+  EXPECT_EQ(golfui::stepScoringHole(17, 18, 1), 17);
+}
+
+TEST(GolfScoringTouch, HorizontalSwipeUsesOnlyStartingRowAcrossFullScreenWidth) {
+  using Target = golfui::ScoringSwipe;
+  for (const auto screen : {fui::Rect{0, 0, 480, 800}, fui::Rect{0, 0, 800, 480}}) {
+    const auto safe = golfui::inset(screen, BEZEL);
+    for (bool penalty : {false, true}) {
+      const auto layout = golfui::makeScoringLayout(safe, 15, 1, penalty, FONT_MINIMUM);
+      EXPECT_EQ(golfui::scoringSwipeTarget(layout, layout.header.bottom() - 1), Target::None);
+      EXPECT_EQ(golfui::scoringSwipeTarget(layout, layout.hole.y), Target::Hole);
+      for (const auto& row : layout.counters) {
+        EXPECT_EQ(golfui::scoringSwipeTarget(layout, row.y), Target::Hole);
+        EXPECT_EQ(golfui::scoringSwipeTarget(layout, row.bottom() - 1), Target::Hole);
+      }
+      if (penalty) EXPECT_EQ(golfui::scoringSwipeTarget(layout, layout.penalty.y), Target::Hole);
+      EXPECT_EQ(golfui::scoringSwipeTarget(layout, layout.totals.bottom() - 1), Target::Hole);
+      EXPECT_EQ(golfui::scoringSwipeTarget(layout, layout.nineStrip.y), Target::Strip);
+      EXPECT_EQ(golfui::scoringSwipeTarget(layout, layout.nineStrip.bottom() - 1), Target::Strip);
+      EXPECT_EQ(golfui::scoringSwipeTarget(layout, layout.nineStrip.bottom()), Target::None);
+    }
+  }
+}
+
+TEST(GolfScoringTouch, HeaderHoleStripAndMenuTargetsStaySeparateInBothOrientations) {
+  for (const auto screen : {fui::Rect{0, 0, 480, 800}, fui::Rect{0, 0, 800, 480}}) {
+    const auto safe = golfui::inset(screen, BEZEL);
+    const auto scoring = golfui::makeScoringLayout(safe, 15, 2, true, FONT_MINIMUM);
+    const auto player = golfui::scoringPlayerCell(scoring.header);
+    EXPECT_TRUE(inside(scoring.header, player));
+    EXPECT_FALSE(overlaps(player, scoring.hole));
+    EXPECT_FALSE(overlaps(scoring.hole, scoring.counters[0]));
+    EXPECT_EQ(scoring.nineStrip.bottom(), safe.bottom());
+    const auto body = golfui::inset(safe, {110, 0, 8, 0});
+    for (const uint8_t count : {5, 6}) {
+      for (uint8_t i = 0; i < count; ++i) {
+        const auto cell = golfui::roundMenuCell(body, count, i, 8);
+        EXPECT_TRUE(inside(body, cell));
+        EXPECT_GE(cell.height, 56);
+        if (i < count - 2) {
+          const auto geometry = golfui::tileGeometry(cell);
+          EXPECT_TRUE(inside(cell, geometry.icon));
+          EXPECT_TRUE(inside(cell, geometry.label));
+          EXPECT_GE(geometry.label.height, FONT_MINIMUM);
+        }
+        for (uint8_t j = 0; j < i; ++j) EXPECT_FALSE(overlaps(cell, golfui::roundMenuCell(body, count, j, 8)));
+      }
+    }
   }
 }
 
@@ -661,57 +798,6 @@ TEST(GolfFairwayLayout, PromptFooterAlwaysOffersSkipDoneHitMissed) {
     EXPECT_EQ(golfui::touchFooterActionAt(layout, labels, layout.cells[cell].x + 1, layout.cells[cell].y + 1),
               actions[cell]);
   }
-}
-
-TEST(GolfPlayerCountTouch, DotsAndNextAreCenteredAndInsideTheBody) {
-  for (const auto body : {fui::Rect{0, 46, 480, 754}, fui::Rect{12, 61, 456, 720}, fui::Rect{0, 46, 800, 420}}) {
-    constexpr auto sample = golfui::makePlayerCountTouchLayout({0, 46, 480, 754}, 32, 32, 24);
-    static_assert(sample.next.width >= 220 && sample.next.height >= 64);
-    const auto layout = golfui::makePlayerCountTouchLayout(body, 32, 32, 24);
-    EXPECT_TRUE(inside(body, layout.group));
-    EXPECT_LE(abs((layout.group.y - body.y) - (body.bottom() - layout.group.bottom())), 1);
-    EXPECT_EQ(layout.dots.width, GOLF_MAX_PLAYERS * 48 + (GOLF_MAX_PLAYERS - 1) * 20);
-    EXPECT_LE(abs((layout.dots.x - body.x) - (body.right() - layout.dots.right())), 1);
-    EXPECT_LE(abs((layout.next.x - body.x) - (body.right() - layout.next.right())), 1);
-    EXPECT_GE(layout.next.width, 220);
-    EXPECT_GE(layout.next.height, 64);
-    EXPECT_EQ(layout.next.width, body.width * 3 / 5);
-    EXPECT_GE(layout.next.y - layout.dots.bottom(), 28);
-    EXPECT_TRUE(inside(body, layout.next));
-    EXPECT_EQ(layout.value.y - layout.question.bottom(), 18);
-    EXPECT_EQ(layout.unit.y - layout.value.bottom(), 18);
-    EXPECT_EQ(layout.dots.y - layout.unit.bottom(), 18);
-  }
-}
-
-TEST(GolfPlayerCountTouch, DotHitRectsMeetHalfwayAndSelectEveryCount) {
-  constexpr auto layout = golfui::makePlayerCountTouchLayout({0, 46, 480, 754}, 32, 32, 24);
-  for (uint8_t index = 0; index < GOLF_MAX_PLAYERS; ++index) {
-    const auto dot = golfui::playerCountDotRect(layout, index);
-    const auto hit = golfui::playerCountDotHitRect(layout, index);
-    EXPECT_GE(dot.width, 48);
-    EXPECT_EQ(dot.width, dot.height);
-    EXPECT_TRUE(inside(hit, dot));
-    EXPECT_EQ(golfui::playerCountDotAt(layout, hit.x, hit.y), index + 1);
-    EXPECT_EQ(golfui::playerCountDotAt(layout, hit.right() - 1, hit.bottom() - 1), index + 1);
-    EXPECT_EQ(golfui::playerCountDotAt(layout, dot.x + dot.width / 2, dot.y + dot.height / 2), index + 1);
-    if (index + 1 < GOLF_MAX_PLAYERS) {
-      const auto nextDot = golfui::playerCountDotRect(layout, index + 1);
-      const auto nextHit = golfui::playerCountDotHitRect(layout, index + 1);
-      EXPECT_GE(nextDot.x - dot.right(), 20);
-      EXPECT_EQ(hit.right(), nextHit.x);
-      EXPECT_EQ(hit.right(), (dot.right() + nextDot.x) / 2);
-      EXPECT_FALSE(overlaps(hit, nextHit));
-      EXPECT_EQ(golfui::playerCountDotAt(layout, hit.right(), hit.y), index + 2);
-    }
-    EXPECT_EQ(golfui::playerCountDotAt(layout, hit.x, hit.y - 1), 0);
-    EXPECT_EQ(golfui::playerCountDotAt(layout, hit.x, hit.bottom()), 0);
-  }
-  const auto first = golfui::playerCountDotHitRect(layout, 0);
-  const auto last = golfui::playerCountDotHitRect(layout, GOLF_MAX_PLAYERS - 1);
-  EXPECT_EQ(golfui::playerCountDotAt(layout, first.x - 1, first.y), 0);
-  EXPECT_EQ(golfui::playerCountDotAt(layout, last.right(), last.y), 0);
-  EXPECT_EQ(golfui::playerCountDotAt(layout, layout.next.x, layout.next.y), 0);
 }
 
 TEST(GolfWindowedNav, RequestsFollowSelectionAndPublishPageSize) {

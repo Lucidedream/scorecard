@@ -12,4 +12,12 @@ constexpr Row rowAt(int index, bool editing) {
   constexpr Row EDIT_ROWS[] = {VIEW_CARD, HOLE_MAP, SAVE_CHANGES, DISCARD_CHANGES, TIPS};
   return index >= 0 && index < rowCount(true) ? EDIT_ROWS[index] : ROW_COUNT;
 }
+
+constexpr Row actionAt(int index, bool editing, bool touch) {
+  if (!touch) return rowAt(index, editing);
+  if (index < 0 || index >= rowCount(editing)) return ROW_COUNT;
+  constexpr Row LIVE[] = {VIEW_CARD, HOLE_MAP, SEND, TIPS, FINISH, ABANDON};
+  constexpr Row EDIT[] = {VIEW_CARD, HOLE_MAP, TIPS, SAVE_CHANGES, DISCARD_CHANGES};
+  return editing ? EDIT[index] : LIVE[index];
+}
 }  // namespace golfmenu

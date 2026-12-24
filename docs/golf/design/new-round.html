@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scorecard · New round</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f4f1;color:#16251d;font:16px/1.5 system-ui,sans-serif}
+main{display:grid;grid-template-columns:minmax(320px,480px) minmax(280px,360px);gap:clamp(24px,6vw,84px);max-width:996px;margin:auto;padding:32px}
+article{align-self:center}small{letter-spacing:.15em;font-weight:700;color:#216349}
+h1{font-size:42px;line-height:1.1;letter-spacing:-.04em;margin:12px 0 18px}
+p{margin:8px 0 20px;color:#48584f}
+button,input,select{font:inherit;color:inherit;background:white;border:0;cursor:pointer;padding:0}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px dashed currentColor;outline-offset:-5px}
+button:hover:not(:disabled){text-decoration:underline}
+article button,select{border:1px solid #819889;border-radius:7px;padding:8px 12px;margin:4px 4px 4px 0}
+#screen{background:white;outline:1px solid #9baaa0;box-shadow:0 10px 32px #13281810;color:black;font:clamp(17px,4.5vw,22px)/1.2 Arial,sans-serif;min-height:800px;display:flex;flex-direction:column;padding:0 4.5% 22px;position:relative}
+header,.line,.pair,.row,.group{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{height:62px;border-bottom:2px solid;font-weight:bold;font-size:1.12em}
+.bat{display:inline-block;border:2px solid;padding:2px;width:26px;height:14px;position:relative}
+.bat:after{content:"";position:absolute;right:-5px;top:3px;height:5px;width:3px;background:black}
+.bat:before{content:"";display:block;width:82%;background:black;height:100%}
+.line{font-size:.84em;padding:15px 0 22px}
+.pair{gap:12px}
+.nine{border:2px solid;border-radius:9px;text-align:left;padding:13px 14px;flex:1;min-width:0}
+.nine strong{display:block;font-size:1.4em;margin:7px 0}
+em{font-size:.82em;font-style:normal}
+.arr{float:right;font-size:1.3em;line-height:.9}
+.group{margin:26px 0}
+.group button{border:2px solid black;border-radius:7px;width:15%;height:54px;font-weight:bold}
+.group b{flex:1}
+.active,#start{background:black;color:white}
+.labels{font-size:.82em;font-weight:bold;padding:0 6px 9px;border-bottom:2px solid}
+.row{height:65px;border-bottom:1px solid;gap:0}
+.row button{height:100%;padding:0 6px;flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row button+button{text-align:right;font-weight:bold}
+.row em{margin-right:12px;font-weight:normal}.row button+button{flex:1.25}
+#start{margin-top:auto;min-height:62px;font-weight:bold;font-size:1.1em}
+.spacer{height:22px}
+dialog{position:absolute;inset:0;width:88%;margin:auto;border:2px solid;border-radius:10px;padding:16px;box-shadow:5px 5px black;max-height:95%}
+dialog button,dialog input{display:block;width:100%;padding:13px 8px;text-align:left;border-top:1px solid black}
+dialog b{display:block;padding:6px 8px 16px}
+dialog input{border:2px solid;margin-bottom:14px}
+dialog button:last-child{text-align:center;font-weight:bold}
+#result{min-height:72px;border-top:1px solid #b9cabc;margin-top:20px;padding-top:14px;color:#1e5c3e;font-weight:600}
+@media(max-width:740px){main{grid-template-columns:1fr;padding:12px;max-width:504px}#screen{min-height:735px}.nine{padding:12px 9px}.row{height:59px}article{padding:10px}}
+</style>
+<main><section id="screen" aria-label="New round preview"></section>
+<article><small>SCORECARD &nbsp; / &nbsp; X4 PRO</small>
+<h1>New round</h1>
+<p>Pick your course, check the lineup and start. The preview is interactive.</p>
+<label for="course"><b>Preview course</b></label><br>
+<select id="course"><option>Sanyang Golf Club</option><option>Three nines · demo</option><option>Nine holes · demo</option></select>
+<p>Tap a nine to change the order. Pick a player count, then tap a name to rename it or a tee to change it. Try a different tee for Player 2.</p>
+<button id="four">Try four players</button><button id="reset">Reset</button>
+<div id="result" role="status">Preview only. Start round shows a summary here.</div>
+<a href="new-round-plan.md">Read the implementation plan</a></article></main>
+<script>
+const sanyang={"v": 2, "name": "Sanyang Golf Club", "nines": [{"name": "Out", "par": [4, 5, 3, 4, 5, 3, 4, 4, 4], "si": [15, 7, 13, 11, 9, 17, 3, 1, 5]}, {"name": "In", "par": [4, 4, 5, 3, 4, 4, 4, 3, 5], "si": [6, 12, 18, 16, 10, 14, 2, 4, 8]}], "tees": [{"name": "Black", "yards": [[347, 530, 195, 328, 540, 196, 460, 450, 420], [430, 462, 545, 205, 400, 415, 410, 198, 518]]}, {"name": "Red", "yards": [[233, 441, 100, 200, 392, 98, 312, 322, 320], [305, 320, 435, 115, 305, 310, 320, 120, 441]]}, {"name": "White", "yards": [[310, 470, 122, 265, 490, 153, 389, 371, 340], [360, 360, 495, 150, 332, 350, 370, 156, 470]]}, {"name": "Blue", "yards": [[325, 510, 144, 290, 510, 170, 427, 430, 390], [400, 395, 520, 175, 365, 375, 385, 165, 490]]}]};
+const screenEl=document.querySelector('#screen'), courseEl=document.querySelector('#course'), result=document.querySelector('#result');
+const sum=a=>a.reduce((x,y)=>x+y,0);
+const esc=x=>x.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+let course,nines,names,tees,count;
+function reset(){
+ const i=courseEl.selectedIndex;
+ course=i?{name:i===1?'Pine Valley':'Lake Nine',nines:(i===1?['Lake','Hill','Pine']:['Lake']).map((name,j)=>({name,par:[36-j]})),tees:(i===1?['Black','Gold','Blue','White','Green','Red']:['White']).map(name=>({name}))}:sanyang;
+ nines=course.nines.length===1?[0]:[0,1]; names=['Noah','Player 2','Player 3','Player 4'];tees=names.map(()=>i===2?'White':'Blue');count=1;draw()
+}
+function yards(t){return t.yards?' · '+nines.reduce((total,n)=>total+sum(t.yards[n]),0).toLocaleString('en-US')+' yd':''}
+function distance(i){
+ const t=course.tees.find(x=>x.name===tees[i]);
+ return t.yards?'<em>'+yards(t).slice(3)+'</em>':''
+}
+function draw(){
+ result.textContent='Preview only. Start round shows a summary here.';
+ screenEl.innerHTML='<header>'+course.name+'<span><em>82% </em><i class="bat"></i></span></header>'+
+ '<div class="line"><b>New round</b><span>'+nines.length*9+' holes · Par '+sum(nines.map(n=>sum(course.nines[n].par)))+'</span></div>'+
+ '<div class="pair">'+nines.map((n,i)=>'<button class="nine" '+(nines.length===1?'disabled':'onclick="pickNine('+i+')"')+'>'+(nines.length>1?'<span class="arr">›</span>'+(i?'Back 9':'Front 9'):'9 holes')+'<strong>'+course.nines[n].name+'</strong><em>Par '+sum(course.nines[n].par)+'</em></button>').join('')+'</div>'+
+ '<div class="group"><b>Players</b>'+[1,2,3,4].map(n=>'<button aria-pressed="'+(n===count)+'" class="'+(n===count?'active':'')+'" onclick="count='+n+';draw()">'+n+'</button>').join('')+'</div>'+
+ '<div class="labels pair"><span>Player name</span><span>Tee box</span></div>'+
+ names.slice(0,count).map((name,i)=>'<div class="row"><button onclick="renamePlayer('+i+')">' +esc(name)+'</button><button '+(course.tees.length===1?'disabled':'onclick="pickTee('+i+')"')+'>'+distance(i)+tees[i]+(course.tees.length>1?' &nbsp;›':'')+'</button></div>').join('')+
+ '<div class="spacer"></div><button id="start">Start round &nbsp; ›</button>';
+ document.querySelector('#start').onclick=()=>{result.textContent=course.name+' · '+nines.map(n=>course.nines[n].name).join(' → ')+' · '+names.slice(0,count).map((n,i)=>n+' ('+tees[i]+')').join(', ')+'. Ready for hole 1. No data saved.'};
+}
+function popup(title){
+ const d=document.createElement('dialog');screenEl.append(d);d.innerHTML='<b>'+esc(title)+'</b><button onclick="this.parentElement.remove()">Cancel</button>';d.show();
+ document.onkeydown=e=>{if(e.key==='Escape')d.remove()};
+ screenEl.querySelectorAll(':scope > :not(dialog)').forEach(el=>el.inert=true);
+ new MutationObserver(function(_,observer){if(!d.isConnected){for(const el of screenEl.children)el.inert=false;observer.disconnect()}}).observe(screenEl,{childList:true});
+ return d
+}
+function option(d,label,selected,fn){const b=document.createElement('button');b.textContent=label;if(selected)b.className='active';b.onclick=()=>{fn();draw()};d.insertBefore(b,d.lastChild)}
+function pickNine(i){
+ const d=popup(i?'Back 9':'Front 9');
+ course.nines.forEach((n,j)=>option(d,n.name+' · Par '+sum(n.par)+(j===nines[1-i]?' · Swap':''),nines[i]===j,()=>{if(nines[1-i]===j)nines[1-i]=nines[i];nines[i]=j}))
+}
+function pickTee(i){
+ const d=popup(names[i]+' · Tee box');
+ [...course.tees].sort((a,b)=>a.yards?sum(b.yards.flat())-sum(a.yards.flat()):0).forEach(t=>option(d,t.name+yards(t),tees[i]===t.name,()=>tees[i]=t.name))
+}
+function renamePlayer(i){
+ const d=popup('Player name'),input=document.createElement('input');input.value=names[i];input.maxLength=23;d.insertBefore(input,d.lastChild);
+ option(d,'Save name',false,()=>{if(input.value.trim() && new TextEncoder().encode(input.value.trim()).length<24)names[i]=input.value.trim()});input.select();input.onkeydown=e=>{if(e.key==='Enter')input.nextSibling.click()}
+}
+courseEl.onchange=reset;document.querySelector('#reset').onclick=reset;document.querySelector('#four').onclick=()=>{count=4;tees[1]='White';draw()};reset()
+</script></html>

@@ -58,8 +58,6 @@ class GolfScoringActivity final : public Activity, protected UiAppHost {
   uint8_t pickerRow = 0;
   bool pickerHoleFull = false;
   uint8_t nineStripPage = 0;
-  bool touchStartValid = false;
-  freeink::ui::Point touchStart{};
 
   static constexpr uint8_t PICKER_ROW_THIRD = 2;
 
@@ -102,14 +100,16 @@ class GolfScoringActivity final : public Activity, protected UiAppHost {
   bool powerCyclesField() const;
   golfui::FooterLabels footerLabels() const;
 
-  void openPenaltyPicker();
+  void openPenaltyPicker(GolfField field);
   void closePenaltyPicker();
   void handlePickerInput();
   void applyPickerSelection();
   void applyPenaltyPick();
 
-  void handleScoringInput();
+  golfui::ScoringLayout scoringLayout() const;
+  void handleScoringTouch(int x, int y, bool held);
   bool handleNavigationSwipe();
+  void stepHole(int delta);
   void jumpToHole(uint8_t hole);
 
   // Writes the space-separated marker sequence for a hole ("H OB"), in event
