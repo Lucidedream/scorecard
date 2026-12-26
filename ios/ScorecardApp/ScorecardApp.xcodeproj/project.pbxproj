@@ -1,0 +1,371 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		3767E7AF1E6845178671D7C1 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61E2E417022B4878A940B41B /* HomeView.swift */; };
+		56BEBB72C4674430A12226C5 /* ScoringView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50E2AE4E1C824F53B0671489 /* ScoringView.swift */; };
+		5821E6E224F448419F3767A3 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07410A20581747D4A7106827 /* HistoryView.swift */; };
+		62991090AECC46E186F14A0C /* CoursesAndImportViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00740000898C49CEB57C1875 /* CoursesAndImportViews.swift */; };
+		6FE982B5759A499FAB7E1F88 /* ScorecardApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83C20FE84D984AB297BF9040 /* ScorecardApp.swift */; };
+		7E07D12449FF4A39BD90629B /* NewRoundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2F0589465B844889A6F183C /* NewRoundView.swift */; };
+		9F4B1E2BAD5B4DEA8E30C4FF /* ScorecardTableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A447AB641F643D294C5BB37 /* ScorecardTableView.swift */; };
+		B0823E06EE1844279B94AADB /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 555C54AA61844B2A880E273E /* Assets.xcassets */; };
+		C17B96F1103E45D0A47BF187 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F662914368F429E853F598C /* AppState.swift */; };
+		C293FED4658243F6A6187658 /* ScorecardCore in Frameworks */ = {isa = PBXBuildFile; productRef = D4D1AC1894244A37A6DE0694 /* ScorecardCore */; };
+		C8FD95F92B414EBFA7E446BF /* StatisticsAndTrendsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AECB84A20644AF1BCA05769 /* StatisticsAndTrendsViews.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		00740000898C49CEB57C1875 /* CoursesAndImportViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoursesAndImportViews.swift; sourceTree = "<group>"; };
+		07410A20581747D4A7106827 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
+		28D9E52F49244AD591F6F543 /* Scorecard.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Scorecard.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		3F662914368F429E853F598C /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
+		4A6A824E86D748EE89CF8EDA /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		4AECB84A20644AF1BCA05769 /* StatisticsAndTrendsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatisticsAndTrendsViews.swift; sourceTree = "<group>"; };
+		50E2AE4E1C824F53B0671489 /* ScoringView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoringView.swift; sourceTree = "<group>"; };
+		555C54AA61844B2A880E273E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		61E2E417022B4878A940B41B /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		6A447AB641F643D294C5BB37 /* ScorecardTableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScorecardTableView.swift; sourceTree = "<group>"; };
+		83C20FE84D984AB297BF9040 /* ScorecardApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScorecardApp.swift; sourceTree = "<group>"; };
+		C2F0589465B844889A6F183C /* NewRoundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewRoundView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		763BE59FE34D49B79D5199F7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C293FED4658243F6A6187658 /* ScorecardCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		359F51A0B19445218D058BD2 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				28D9E52F49244AD591F6F543 /* Scorecard.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		4F42BDB4B83A4B2A9FEB2EB2 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				61E2E417022B4878A940B41B /* HomeView.swift */,
+				C2F0589465B844889A6F183C /* NewRoundView.swift */,
+				50E2AE4E1C824F53B0671489 /* ScoringView.swift */,
+				6A447AB641F643D294C5BB37 /* ScorecardTableView.swift */,
+				07410A20581747D4A7106827 /* HistoryView.swift */,
+				4AECB84A20644AF1BCA05769 /* StatisticsAndTrendsViews.swift */,
+				00740000898C49CEB57C1875 /* CoursesAndImportViews.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		AA8D2440FC4F4F70B9144AAE /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				555C54AA61844B2A880E273E /* Assets.xcassets */,
+				4A6A824E86D748EE89CF8EDA /* Info.plist */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		CAAA120073E74082A83F07D0 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				83C20FE84D984AB297BF9040 /* ScorecardApp.swift */,
+				3F662914368F429E853F598C /* AppState.swift */,
+				4F42BDB4B83A4B2A9FEB2EB2 /* Views */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		D67B4FB7C59F4198A23CBE03 = {
+			isa = PBXGroup;
+			children = (
+				CAAA120073E74082A83F07D0 /* Sources */,
+				AA8D2440FC4F4F70B9144AAE /* Resources */,
+				359F51A0B19445218D058BD2 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		E657706F397C425F8D6074C0 /* Scorecard */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 45AD453AED7348929ED5A86B /* Build configuration list for PBXNativeTarget "Scorecard" */;
+			buildPhases = (
+				D2E0C638E0A64BE88BDE353C /* Sources */,
+				763BE59FE34D49B79D5199F7 /* Frameworks */,
+				3FA12053283C43F1948EAB5F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Scorecard;
+			packageProductDependencies = (
+				D4D1AC1894244A37A6DE0694 /* ScorecardCore */,
+			);
+			productName = Scorecard;
+			productReference = 28D9E52F49244AD591F6F543 /* Scorecard.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		17912677EC8D4656B69580DB /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 2730;
+				TargetAttributes = {
+					E657706F397C425F8D6074C0 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = 31D71E2F3637449F97F31B0E /* Build configuration list for PBXProject "ScorecardApp" */;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = D67B4FB7C59F4198A23CBE03;
+			packageReferences = (
+				5A49334AACF64076AAF653AD /* XCLocalSwiftPackageReference "../ScorecardCore" */,
+			);
+			productRefGroup = 359F51A0B19445218D058BD2 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				E657706F397C425F8D6074C0 /* Scorecard */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		3FA12053283C43F1948EAB5F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B0823E06EE1844279B94AADB /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		D2E0C638E0A64BE88BDE353C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6FE982B5759A499FAB7E1F88 /* ScorecardApp.swift in Sources */,
+				C17B96F1103E45D0A47BF187 /* AppState.swift in Sources */,
+				3767E7AF1E6845178671D7C1 /* HomeView.swift in Sources */,
+				7E07D12449FF4A39BD90629B /* NewRoundView.swift in Sources */,
+				56BEBB72C4674430A12226C5 /* ScoringView.swift in Sources */,
+				9F4B1E2BAD5B4DEA8E30C4FF /* ScorecardTableView.swift in Sources */,
+				5821E6E224F448419F3767A3 /* HistoryView.swift in Sources */,
+				C8FD95F92B414EBFA7E446BF /* StatisticsAndTrendsViews.swift in Sources */,
+				62991090AECC46E186F14A0C /* CoursesAndImportViews.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		677CE14A108C443B941F5836 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Resources/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.lucidedream.scorecard;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		793774FB30774A19BF669B2C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		89D74B6DEF884C93B93EC14C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		9E84F5AE60A041979AA280B6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Resources/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.lucidedream.scorecard;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		31D71E2F3637449F97F31B0E /* Build configuration list for PBXProject "ScorecardApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				793774FB30774A19BF669B2C /* Debug */,
+				89D74B6DEF884C93B93EC14C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		45AD453AED7348929ED5A86B /* Build configuration list for PBXNativeTarget "Scorecard" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				677CE14A108C443B941F5836 /* Debug */,
+				9E84F5AE60A041979AA280B6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		5A49334AACF64076AAF653AD /* XCLocalSwiftPackageReference "../ScorecardCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../ScorecardCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		D4D1AC1894244A37A6DE0694 /* ScorecardCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5A49334AACF64076AAF653AD /* XCLocalSwiftPackageReference "../ScorecardCore" */;
+			productName = ScorecardCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 17912677EC8D4656B69580DB /* Project object */;
+}
