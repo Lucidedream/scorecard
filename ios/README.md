@@ -67,7 +67,17 @@ For a separate **Clubhouse Preview** install, run `xcodebuild` from `ios/Scoreca
 with `-xcconfig Preview.xcconfig`. This selects the gold beta icon, preview name and
 separate bundle ID together. Normal builds keep the green icon and original data.
 
-**Home → Settings → Automatic** (default) follows the nearest men's major
+## Navigation
+
+Home, History, Clubhouse, Courses and Settings each have their own tab and
+navigation history. Scan QR stays on Home. On iOS 26 and later the system
+minimizes the tab bar when scrolling down and expands it when scrolling up.
+During a round, tap the down chevron to browse without finishing. Tap the
+live score above the tabs to resume from any section. On iOS 26.1 and later
+the score moves inline when the bar minimizes. Earlier versions keep it
+above the tabs.
+
+**Settings → Automatic** (default) follows the nearest men's major
 year-round. It compares local calendar days to the Thursday–Sunday rounds,
 including the gap from The Open to next year's Masters. Ties favor the upcoming
 major. The schedule is offline: `GolfMajor.swift` uses the usual tournament
@@ -104,7 +114,7 @@ select Warm Heritage or Monochrome to restore the original app icon.
 
 ## Clubhouse
 
-**Settings → Clubhouse → Travel Posters** displays all four illustrated
+**Clubhouse → Travel Posters** displays all four illustrated
 posters without advancing the Home shuffle. Vintage Photographs has the
 original 12 images. Choose a major under Champions & Courses for its emblem,
 photographs, host courses and results. The offline collection covers 2021–26

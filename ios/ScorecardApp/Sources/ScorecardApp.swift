@@ -49,8 +49,8 @@ struct ScorecardApp: App {
             let automaticTheme = ClubTheme.closestMajor(on: today)
             let palette = (theme ?? automaticTheme).palette(on: today)
             let deck = HomePhotoDeck(theme: palette.theme, tournamentWeek: palette.tournament?.status.isTournamentWeek == true)
-            HomeView(photo: homePhotos[deck.suffix] ?? deck.photos[0],
-                     theme: $theme, automaticTheme: automaticTheme, today: today)
+            ClubhouseTabs(photo: homePhotos[deck.suffix] ?? deck.photos[0],
+                          theme: $theme, automaticTheme: automaticTheme, today: today)
                 .environment(appState)
                 .environment(\.clubPalette, palette)
                 .tint(palette.accent)

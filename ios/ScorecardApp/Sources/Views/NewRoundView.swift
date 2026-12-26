@@ -201,6 +201,7 @@ struct RoundSetupView: View {
         .clubPage(palette)
         .navigationTitle("Round Setup")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .safeAreaInset(edge: .bottom) {
             Button {
                 let configs = (0..<playerCount).map { (name: names[$0], tee: tees[$0]) }

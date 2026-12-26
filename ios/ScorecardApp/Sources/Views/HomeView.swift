@@ -111,9 +111,8 @@ struct GolfMetric: View {
 struct HomeView: View {
     @Environment(\.clubPalette) private var palette
     let photo: String
-    @Binding var theme: ClubTheme?
-    let automaticTheme: ClubTheme
     let today: Date
+    let openScoring: () -> Void
     @Environment(AppState.self) private var appState
     @State private var path: [Route] = []
     @State private var showQrScanner = false
@@ -121,7 +120,12 @@ struct HomeView: View {
     @State private var result: (date: String, champion: MajorFinal.Champion)?
 
     private enum Route: Hashable {
-        case newRound, setup(GolfCourse), scoring, history, courses, settings
+        case newRound, setup(GolfCourse)
+    }
+
+    private func roundStarted() {
+        path = []
+        openScoring()
     }
 
     var body: some View {
@@ -134,26 +138,10 @@ struct HomeView: View {
                         recentCourses
                     }
                     snapshot
-                    VStack(spacing: 0) {
-                        shortcut("History", "\(appState.archivedRounds.count) rounds", "book.closed") {
-                            path.append(.history)
-                        }
-                        Divider().overlay(palette.rule)
-                        shortcut("Courses", "\(appState.courses.count) saved", "map") {
-                            path.append(.courses)
-                        }
-                        Divider().overlay(palette.rule)
-                        shortcut("Scan QR", "X4 Pro", "qrcode.viewfinder") {
-                            showQrScanner = true
-                        }
-                        Divider().overlay(palette.rule)
-                        shortcut("Settings", theme?.title ?? "Auto · \(automaticTheme.title)", "gearshape") {
-                            path.append(.settings)
-                        }
-                    }
                     if let latest = appState.archivedRounds.first, let slot = latest.round.enabledPlayerSlots.first {
                         latestRound(latest, slot: slot)
                     }
+                    scanButton
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 16)
@@ -165,17 +153,10 @@ struct HomeView: View {
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .newRound:
-                    NewRoundView { path = [.scoring] }
+                    NewRoundView(onRoundStarted: roundStarted)
+                        .toolbar(.hidden, for: .tabBar)
                 case .setup(let course):
-                    RoundSetupView(course: course) { path = [.scoring] }
-                case .scoring:
-                    ScoringView { path = [] }
-                case .history:
-                    HistoryView { path = [.scoring] }
-                case .courses:
-                    CoursesView()
-                case .settings:
-                    SettingsView(theme: $theme, automaticTheme: automaticTheme, today: today)
+                    RoundSetupView(course: course, onStart: roundStarted)
                 }
             }
             .sheet(isPresented: $showQrScanner) {
@@ -183,13 +164,11 @@ struct HomeView: View {
                     importedNotice = "Imported \(entry.round.courseName) (\(entry.round.dateString ?? "Undated"))"
                 }
             }
-            .alert("Clubhouse", isPresented: Binding(
-                get: { importedNotice != nil || appState.lastError != nil },
-                set: { if !$0 { importedNotice = nil; appState.lastError = nil } }
-            )) {
+            .alert("Clubhouse", isPresented: Binding(get: { importedNotice != nil },
+                                                     set: { if !$0 { importedNotice = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text(importedNotice ?? appState.lastError ?? "")
+                Text(importedNotice ?? "")
             }
         }
     }
@@ -265,7 +244,11 @@ struct HomeView: View {
     private var hero: some View {
         let frameInset: CGFloat = 10
         return Button {
-            path.append(appState.activeRound == nil ? .newRound : .scoring)
+            if appState.activeRound == nil {
+                path.append(.newRound)
+            } else {
+                openScoring()
+            }
         } label: {
             VStack(spacing: 0) {
                 Image(photo)
@@ -374,14 +357,13 @@ struct HomeView: View {
         }
     }
 
-    private func shortcut(_ title: String, _ subtitle: String, _ icon: String,
-                          action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private var scanButton: some View {
+        Button { showQrScanner = true } label: {
             HStack(spacing: 14) {
-                Image(systemName: icon).font(.body).frame(width: 22).foregroundStyle(palette.accent)
-                Text(title).font(.club(.title3)).foregroundStyle(palette.ink)
+                Image(systemName: "qrcode.viewfinder").font(.title3).foregroundStyle(palette.accent)
+                Text("Scan QR").font(.club(.title3)).foregroundStyle(palette.ink)
                 Spacer(minLength: 4)
-                Text(subtitle).font(.subheadline.monospacedDigit()).foregroundStyle(palette.graphite)
+                Text("X4 Pro").font(.subheadline).foregroundStyle(palette.graphite)
                 Image(systemName: "arrow.up.right").font(.footnote).foregroundStyle(palette.accent)
             }
             .padding(.horizontal, 4)
@@ -446,24 +428,14 @@ private extension MajorFinal {
     }
 }
 
-private struct SettingsView: View {
+struct SettingsView: View {
     @Environment(\.clubPalette) private var palette
     @AppStorage("seasonalIcons") private var seasonalIcons = true
     @Binding var theme: ClubTheme?
     let automaticTheme: ClubTheme
-    let today: Date
 
     var body: some View {
         List {
-            Section {
-                NavigationLink {
-                    ClubhouseView(today: today)
-                } label: {
-                    Label("Clubhouse", systemImage: "building.columns")
-                        .font(palette.displayFont(.headline))
-                }
-                .listRowBackground(palette.stock)
-            }
             Section {
                 themeRow(nil)
                 ForEach(ClubTheme.allCases.filter { !$0.isMajor }, id: \.self) { option in

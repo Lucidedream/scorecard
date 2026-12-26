@@ -231,17 +231,19 @@ struct PlayerHistoryDetailView: View {
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    Button(role: .destructive) {
-                        pendingRemoval = PendingRemoval(
-                            entry: item.entry,
-                            slot: slot,
-                            playerName: player.name,
-                            isMultiplayer: isMultiplayer
-                        )
-                    } label: {
-                        Label(isMultiplayer ? "Remove" : "Delete", systemImage: "trash")
+                    if appState.editingFilename != item.entry.filename {
+                        Button(role: .destructive) {
+                            pendingRemoval = PendingRemoval(
+                                entry: item.entry,
+                                slot: slot,
+                                playerName: player.name,
+                                isMultiplayer: isMultiplayer
+                            )
+                        } label: {
+                            Label(isMultiplayer ? "Remove" : "Delete", systemImage: "trash")
+                        }
+                        .tint(palette.isMonochrome ? palette.claret : .red)
                     }
-                    .tint(palette.isMonochrome ? palette.claret : .red)
                 }
             }
         }
@@ -362,15 +364,19 @@ struct ArchivedRoundMenuView: View {
                 // Bottom Actions
                 VStack(spacing: 10) {
                     Button {
-                        appState.beginEditingArchivedRound(entry)
+                        if !appState.isEditingArchivedRound {
+                            appState.beginEditingArchivedRound(entry)
+                        }
+                        dismiss()
                         onStartEdit()
                     } label: {
-                        Label("Edit Round", systemImage: "pencil")
+                        Label(appState.editingFilename == entry.filename ? "Resume Editing" : "Edit Round", systemImage: "pencil")
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                     }
                     .buttonStyle(.bordered)
+                    .disabled(appState.isEditingArchivedRound && appState.editingFilename != entry.filename)
 
                     Button(role: .destructive) {
                         confirmDelete = true
@@ -382,6 +388,7 @@ struct ArchivedRoundMenuView: View {
                     }
                     .buttonStyle(.bordered)
                     .tint(palette.isMonochrome ? palette.claret : .red)
+                    .disabled(appState.editingFilename == entry.filename)
                 }
                 .padding(.top, 4)
             }
