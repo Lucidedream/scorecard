@@ -2,6 +2,7 @@
 
 #if defined(CROSSPOINT_GOLF)
 
+#include <FreeInkUIIcon.h>
 #include <I18n.h>
 #include <Memory.h>
 
@@ -11,6 +12,7 @@
 #include "GolfRoundExportActivity.h"
 #include "GolfUiLayout.h"
 #include "components/UITheme.h"
+#include "components/icons/listIcons.h"
 
 namespace fui = freeink::ui;
 
@@ -83,12 +85,16 @@ void GolfRoundSummaryActivity::buildScreen(UiScreen& screen) {
   const auto layout = golfui::chromeLayout(renderer, mappedInput, screen.frame().safeRect(), metrics.topPadding);
   screen.setContentMargin(layout.contentMargins);
   if (mappedInput.hasTouch()) {
-    const auto sendRect = screen.takeBottom(56, 8);
-    fui::ButtonProps send{};
-    send.label = archiveFilename[0] ? tr(STR_GOLF_EXPORT_SEND) : tr(STR_GOLF_EXPORT_SHARE_SUMMARY);
-    send.action = 1;
-    send.inputMask = fui::InputTouch;
-    screen.button(send, sendRect);
+    const auto gap = screen.theme().spaceMd;
+    const auto sendRect = golfui::inset(screen.takeBottom(60, gap), {0, gap, 0, gap});
+    sendProps = {};
+    sendProps.label = archiveFilename[0] ? tr(STR_GOLF_EXPORT_SEND) : tr(STR_GOLF_EXPORT_SHARE_SUMMARY);
+    sendProps.icon = fui::bitmapFromIcon(icon_smartphone_24);
+    sendProps.text = screen.theme().bodyText;
+    sendProps.text.bold = true;
+    sendProps.action = 1;
+    sendProps.inputMask = fui::InputTouch;
+    screen.button(sendProps, sendRect);
   }
   const bool hasPar = golfHistoryShowsToPar(entry);
   const char* labels[] = {tr(STR_GOLF_SCORE),           tr(STR_GOLF_TO_PAR),       tr(STR_GOLF_PUTTS),
@@ -122,18 +128,24 @@ void GolfRoundSummaryActivity::buildScreen(UiScreen& screen) {
   }
 
   const fui::Rect body = screen.body();
+  const int16_t pad = golfui::minValue(20, static_cast<int16_t>(body.width / 8));
+  auto labelStyle = screen.theme().bodyText;
+  labelStyle.align = fui::TextAlign::Left;
+  auto valueStyle = screen.theme().bodyText;
+  valueStyle.align = fui::TextAlign::Right;
+  valueStyle.bold = true;
   for (uint8_t row = 0; row < rows; ++row) {
-    const char* pointers[] = {cells[row][0], cells[row][1]};
     const fui::Rect rowRect = golfui::evenRow(body, rows, row);
-    tableProps = {};
-    tableProps.cells = pointers;
-    tableProps.rows = 1;
-    tableProps.cols = 2;
-    tableProps.rowHeight = rowRect.height;
-    tableProps.text = screen.theme().bodyText;
-    tableProps.text.align = fui::TextAlign::Center;
-    tableProps.text.bold = row == 0;
-    fui::table(screen.frame(), rowRect, tableProps);
+    const fui::Rect inner = golfui::inset(rowRect, {0, pad, 0, pad});
+    const int16_t valueW = static_cast<int16_t>(inner.width / 3);
+    const int16_t labelW = static_cast<int16_t>(inner.width - valueW);
+    labelStyle.bold = row == 0;
+    screen.target().text({inner.x, inner.y, labelW, inner.height}, cells[row][0], labelStyle);
+    screen.target().text({static_cast<int16_t>(inner.x + labelW), inner.y, valueW, inner.height}, cells[row][1],
+                         valueStyle);
+    screen.target().line({rowRect.x, static_cast<int16_t>(rowRect.bottom() - 1)},
+                         {static_cast<int16_t>(rowRect.right() - 1), static_cast<int16_t>(rowRect.bottom() - 1)}, 1,
+                         fui::Paint::solid(fui::Color::Black));
   }
 }
 

@@ -2474,8 +2474,8 @@ toggles the frontlight and cycles the field twice, report it — do not patch `m
 ### 37.5 Every other screen
 
 Each golf screen is operable on the Pro with: its footer cells, row/tile taps where they
-already exist, the side keys, and Back-swipe. Dismiss-only screens (Message, Statistics)
-additionally accept a tap anywhere in the body. The worker delivers a table, one row per
+already exist, the side keys, and Back-swipe. Message dialogs additionally accept a tap
+anywhere in the body (Statistics uses Back-swipe so touching while reading cannot dismiss it). The worker delivers a table, one row per
 activity in `src/activities/golf/`, listing every action and the Pro input that reaches it.
 
 ### 37.6 Acceptance
@@ -3253,21 +3253,21 @@ SVGs are MIT-licensed; fetch only those files.
 
 ### 43.2 Hub
 
-* A tile strip with **Recent** (`history`), **My courses** (`flag`) and **By region**
-  (`map-pin`). The strip is **identical to the main menu's**: the same 112 px height,
-  icon and label geometry, with label only and no sub-line, so the icon and label sit
-  together exactly as on the main page (owner feedback 2026-10-25). The counts live in
-  the detail box.
-* Recent's tile is hidden when Recent is empty, and By region's when the catalog is
-  absent. With one tile left, the hub is skipped (§41.5).
-* The detail box describes the focused tile:
-  - Recent: `N courses`, then up to 4 course names, each with its hole count, newest
-    first;
-  - My courses: the number of courses on the card;
-  - By region: `N courses · R regions · M with hole maps`. M is counted once from the
-    index flags while the catalog loads.
-* Confirm reads **Open**. Left/Right and the side rocker move between tiles; touch taps a
-  tile.
+* A top tile strip with **My courses** (`flag`) and, when the catalog is present,
+  **By region** (`map-pin`). The strip keeps the main menu's 112 px height, icon and
+  label geometry, with label only and no sub-line.
+* When Recent is non-empty, up to **5 most recently played courses** (newest first) are
+  listed directly on the Hub under a **Recent** heading, each directly tappable/selectable
+  without an extra hop. Full course cards (`drawCourseCard`, 96–104 px) are used whenever
+  all entries fit (e.g. portrait and 1–2 entries in landscape); compact single-line rows
+  (`drawCompactCourseRow`) keep all 5 visible without scrolling when height is tighter
+  (landscape with 3–5 entries). Fresh entry defaults selection to the most recent course.
+* When Recent is empty and the catalog is present, the detail box describes the focused
+  tile (`N on card` for My courses; `N courses · R regions · M with hole maps` for By
+  region). With no catalog and no Recent, the hub is skipped (§41.5).
+* Confirm reads **Start** on a recent course in Play mode and **Open** otherwise.
+  Left/Right and the side rocker move between tiles and recent courses; touch taps any
+  tile or recent course directly.
 
 ### 43.3 Regions
 
@@ -3290,8 +3290,9 @@ These cards are used by Region courses, Recent and My courses.
   - owner courses (My courses, or a Recent course resolved to an owner file): **par**,
     with `par` underneath, as on today's §22.2 rows.
 * **Region courses** add a two-block **sort segment** (`Rating` | `Name`) as the first
-  focusable item on page 1. The current sort is underlined; Confirm on it, or a touch on
-  either half, sets the sort.
+  focusable item on page 1. The active sort uses solid inverted fill (`StateSelected`);
+  on button-only boards an outer stroke shows focus when row 0 is selected. Confirm on it,
+  or a touch on either half, sets the sort.
 * Confirm on a card reads **Start** in Play mode and **Open** in Browse mode.
 * At most one page of names is held in memory (§41.4).
 
@@ -3328,11 +3329,13 @@ Every action a footer cell performed must stay reachable by touch:
 |---|---|---|
 | Main menu, History chooser, picker hub, Course info | Open / Start / ◀ ▶ | tap the tile |
 | All `GolfUiListActivity` lists | Select / ▲ ▼ | tap the row; Up/Down buttons and list scrolling |
-| Scorecard (Card), Tee info | ◀ ▶ tab | tap the tab |
-| Course-map browser | ◀ ▶ hole, **Tee** | horizontal swipe (existing); **tap the hole band** opens Tee info |
+| Scorecard (Card), Tee info | ◀ ▶ tab | tap the tab/pill **or** horizontal swipe (portrait Scorecard stacks holes 1–9 vertically; landscape keeps horizontal table) |
+| Course-map browser | ◀ ▶ hole, **Tee** | horizontal swipe (existing); **tap the hole band** (chevron cue `›`) opens Tee info |
+| Archived round menu | Select / ▲ ▼ | 2×2 icon tiles (**View card**, **Hole by hole**, **Statistics**, **Send to phone**) + bottom icon buttons (**Edit round**, **Delete round / Remove player**) |
+| History player picker & rounds | Select / ▲ ▼ | solo golfers auto-open **History choice** and return to Golf Home on Back; archived rounds render as big-figure cards |
+| Round summary & Trends | Back / Send | left-aligned labels with right-aligned bold values; Summary **Send** button carries smartphone icon; Messages wrap up to 4 lines |
 | Hole review, Tip note, Round export pages | ◀ ▶ | **new** horizontal swipe, left = next, right = previous |
 | Round export | Next / Previous page (Confirm), Done (Back) | the horizontal swipe toggles Join ↔ Report; the left-edge swipe is Done; no extra block |
-| Round summary | **Send** | a tappable **Send** block in the page body |
 | New round setup | Select, adjust, Start | Tap a nine, count, name, tee or Start round |
 | Statistics, Trends, messages | Back only | left-edge swipe |
 | Career stats | Back, **More** (next page) | left-edge swipe; More = the side Up/Down page buttons (existing) **and** a horizontal swipe, left = next, right = previous |
@@ -3366,11 +3369,11 @@ X4 Pro. Any action that cannot be reached means the work is not done.
 
 *Owner feedback 2026-10-26.*
 
-### 45.1 Recent's detail box is a count
+### 45.1 Recent courses inline on the Hub
 
-The §43.2 detail box for the focused **Recent** tile shows only `N courses`, like My
-courses and By region. It no longer lists course names. The Recent level itself, opened
-from the tile, still shows the courses as cards.
+Superseded by §43.2: instead of a separate **Recent** tile and count-only detail box,
+up to 5 recent courses appear directly under the **Recent** heading on the Hub so a
+recent course starts in one tap.
 
 ### 45.2 Search courses
 

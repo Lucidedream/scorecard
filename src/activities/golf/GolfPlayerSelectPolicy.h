@@ -19,6 +19,10 @@ constexpr uint8_t golfPlayerSelectCount(const uint8_t presentMask) {
   return count;
 }
 
+constexpr bool golfPlayerSelectAutoOpens(const bool loadSucceeded, const uint8_t presentMask) {
+  return loadSucceeded && golfPlayerSelectCount(presentMask) == 1;
+}
+
 constexpr uint8_t golfPlayerSelectSlotAt(const uint8_t presentMask, const uint8_t row) {
   uint8_t presentRow = 0;
   for (uint8_t slot = 0; slot < GolfRound::MAX_PLAYERS; ++slot) {

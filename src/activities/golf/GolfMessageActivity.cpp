@@ -31,9 +31,9 @@ void GolfMessageActivity::render(RenderLock&&) {
       golfui::chromeLayout(renderer, mappedInput, metrics.topPadding, freeink::ui::Insets{12, 24, 12, 24});
   renderer.clearScreen();
   golfui::drawHeader(renderer, layout.header, title);
-  const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
-  UITheme::drawCenteredText(renderer, Rect{layout.body.x, layout.body.y, layout.body.width, layout.body.height},
-                            UI_10_FONT_ID, layout.body.y + (layout.body.height - lineHeight) / 2, message);
+  UITheme::drawCenteredWrappedText(renderer, Rect{layout.body.x, layout.body.y, layout.body.width, layout.body.height},
+                                   UI_10_FONT_ID, message, 4, true, EpdFontFamily::REGULAR,
+                                   UITheme::TextVerticalAlignment::CENTER);
   golfui::drawFooter(renderer, mappedInput, {tr(STR_BACK), "", "", ""});
   renderer.displayBuffer();
 }

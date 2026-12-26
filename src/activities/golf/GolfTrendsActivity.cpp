@@ -254,18 +254,35 @@ void GolfTrendsActivity::buildScreen(UiScreen& screen) {
           : 0;
   screen.target().text(screen.takeBottom(noteHeight, noteGap), state.message, noteStyle);
   const fui::Rect body = screen.body();
+  const int16_t pad = golfui::minValue(20, static_cast<int16_t>(body.width / 8));
+  auto labelStyle = screen.theme().bodyText;
+  labelStyle.align = fui::TextAlign::Left;
+  auto valueStyle = screen.theme().bodyText;
+  valueStyle.align = fui::TextAlign::Right;
+  valueStyle.bold = true;
+  auto pctStyle = screen.theme().smallText;
+  pctStyle.align = fui::TextAlign::Right;
+  pctStyle.bold = true;
   for (uint8_t row = 0; row < rowCount; ++row) {
-    const char* pointers[] = {cells[row][0], cells[row][1], cells[row][2]};
     const fui::Rect rowRect = golfui::evenRow(body, rowCount, row);
-    tableProps = {};
-    tableProps.cells = pointers;
-    tableProps.rows = 1;
-    tableProps.cols = 3;
-    tableProps.rowHeight = rowRect.height;
-    tableProps.text = screen.theme().bodyText;
-    tableProps.text.align = fui::TextAlign::Center;
-    tableProps.text.bold = row == 0;
-    fui::table(screen.frame(), rowRect, tableProps);
+    const fui::Rect inner = golfui::inset(rowRect, {0, pad, 0, pad});
+    const int16_t pctW = golfui::clampValue(inner.width / 5, 64, 96);
+    const int16_t valW = golfui::clampValue(inner.width / 4, 72, 120);
+    const int16_t labelW = static_cast<int16_t>(golfui::maxValue(inner.width - pctW - valW, 0));
+    labelStyle.bold = row == 0;
+    screen.target().text({inner.x, inner.y, labelW, inner.height}, cells[row][0], labelStyle);
+    if (cells[row][1][0] != '\0') {
+      const int16_t valRight = cells[row][2][0] != '\0' ? static_cast<int16_t>(inner.right() - pctW) : inner.right();
+      screen.target().text({static_cast<int16_t>(valRight - valW), inner.y, valW, inner.height}, cells[row][1],
+                           valueStyle);
+    }
+    if (cells[row][2][0] != '\0') {
+      screen.target().text({static_cast<int16_t>(inner.right() - pctW), inner.y, pctW, inner.height}, cells[row][2],
+                           pctStyle);
+    }
+    screen.target().line({rowRect.x, static_cast<int16_t>(rowRect.bottom() - 1)},
+                         {static_cast<int16_t>(rowRect.right() - 1), static_cast<int16_t>(rowRect.bottom() - 1)}, 1,
+                         fui::Paint::solid(fui::Color::Black));
   }
 }
 

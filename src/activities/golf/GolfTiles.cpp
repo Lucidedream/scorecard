@@ -13,7 +13,9 @@ void drawTile(UiAppHost::UiScreen& screen, fui::Rect tileRect, fui::ActionId act
   const auto geometry = tileGeometry(tileRect);
   const bool tileSelected = selected;
 
-  fui::ButtonProps tile{};
+  // Render-task only (under RenderLock); keeps the 412-byte ButtonProps off the stack.
+  static fui::ButtonProps tile;
+  tile = {};
   tile.action = action;
   tile.value = index;
   tile.inputMask = fui::InputTouch;
@@ -96,7 +98,8 @@ void drawRegion(UiAppHost::UiScreen& screen, fui::Rect rect, fui::ActionId actio
 }
 void drawCourseCard(UiAppHost::UiScreen& screen, fui::Rect rect, fui::ActionId action, int index, bool selected,
                     const char* name, const char* detail, const char* figure, const char* unit, bool enabled) {
-  fui::ButtonProps button{};
+  static fui::ButtonProps button;
+  button = {};
   button.action = action;
   button.value = index;
   button.inputMask = enabled ? fui::InputTouch : fui::InputNone;
@@ -120,6 +123,41 @@ void drawCourseCard(UiAppHost::UiScreen& screen, fui::Rect rect, fui::ActionId a
              figure, title.color);
   screen.target().text({static_cast<int16_t>(rect.right() - 112), static_cast<int16_t>(rect.y + 60), 94, 30}, unit,
                        small);
+}
+void drawCompactCourseRow(UiAppHost::UiScreen& screen, fui::Rect rect, fui::ActionId action, int index, bool selected,
+                          const char* name, const char* detail, const char* figure, bool enabled) {
+  static fui::ButtonProps button;
+  button = {};
+  button.action = action;
+  button.value = index;
+  button.inputMask = enabled ? fui::InputTouch : fui::InputNone;
+  button.state = selected ? fui::StateSelected : fui::StateNormal;
+  screen.button(button, rect);
+  const fui::Color ink = selected ? fui::Color::White : fui::Color::Black;
+  auto title = screen.theme().bodyText;
+  title.bold = true;
+  title.maxLines = 1;
+  title.color = ink;
+  auto meta = screen.theme().smallText;
+  meta.maxLines = 1;
+  meta.align = fui::TextAlign::Right;
+  meta.color = ink;
+  const int16_t titleH = screen.target().lineHeight(title.font);
+  const int16_t metaH = screen.target().lineHeight(meta.font);
+  const int16_t titleY = static_cast<int16_t>(rect.y + maxValue((rect.height - titleH) / 2, 0));
+  const int16_t metaY = static_cast<int16_t>(rect.y + maxValue((rect.height - metaH) / 2, 0));
+  const char* rightText = rect.width >= 520 ? detail : figure;
+  const int16_t rightW =
+      rightText && rightText[0] ? static_cast<int16_t>(rect.width >= 520 ? minValue(rect.width * 2 / 5, 280) : 72) : 0;
+  const int16_t leftW = static_cast<int16_t>(maxValue(rect.width - 28 - (rightW ? rightW + 12 : 0), 1));
+  screen.target().text({static_cast<int16_t>(rect.x + 14), titleY, leftW,
+                        static_cast<int16_t>(minValue(titleH, rect.height))},
+                       name, title);
+  if (rightW > 0) {
+    screen.target().text({static_cast<int16_t>(rect.right() - 14 - rightW), metaY, rightW,
+                          static_cast<int16_t>(minValue(metaH, rect.height))},
+                         rightText, meta);
+  }
 }
 void drawDetail(UiAppHost::UiScreen& screen, const char* label, const char* text, int spacing, uint8_t maxLines) {
   fui::TextStyle title = screen.theme().titleText;

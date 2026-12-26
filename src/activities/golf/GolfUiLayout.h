@@ -140,6 +140,35 @@ constexpr fui::Rect courseCard(const fui::Rect body, const int index, const int 
   return {body.x, static_cast<int16_t>(body.y + index * height), body.width, static_cast<int16_t>(height)};
 }
 constexpr int courseCardsPerPage(const fui::Rect body) { return maxValue(body.height / 104, 1); }
+inline constexpr int16_t GOLF_COMPACT_COURSE_CARD_MIN_HEIGHT = 96;
+struct HubRecentLayout {
+  fui::Rect heading{};
+  fui::Rect list{};
+  int16_t rowHeight = 0;
+  bool compact = false;
+};
+constexpr HubRecentLayout hubRecentLayout(const fui::Rect available, const uint8_t recentCount,
+                                          const int16_t headingHeight, const int16_t headingGap) {
+  HubRecentLayout result{};
+  if (recentCount == 0 || available.width <= 0 || available.height <= 0) return result;
+  const int16_t headerH = clampValue(headingHeight, 0, available.height);
+  const int16_t gap = clampValue(headingGap, 0, maxValue(available.height - headerH, 0));
+  result.heading = {available.x, available.y, available.width, headerH};
+  const int16_t listTop = static_cast<int16_t>(available.y + headerH + gap);
+  const int16_t listH = static_cast<int16_t>(maxValue(available.height - headerH - gap, 0));
+  result.list = {available.x, listTop, available.width, listH};
+  if (listH >= static_cast<int>(recentCount) * 104) {
+    result.rowHeight = 104;
+    result.compact = false;
+  } else if (listH >= static_cast<int>(recentCount) * GOLF_COMPACT_COURSE_CARD_MIN_HEIGHT) {
+    result.rowHeight = static_cast<int16_t>(listH / recentCount);
+    result.compact = false;
+  } else {
+    result.rowHeight = static_cast<int16_t>(maxValue(listH / recentCount, 1));
+    result.compact = true;
+  }
+  return result;
+}
 constexpr bool courseSortVisible(const fui::Rect body, const int selected, const int top) {
   const fui::Rect cards{body.x, body.y, body.width, static_cast<int16_t>(maxValue(body.height - 48, 0))};
   return top <= 1 && selected <= courseCardsPerPage(cards);
@@ -408,6 +437,28 @@ constexpr fui::Rect totalsCell(const fui::Rect rect, const uint8_t index) {
   const int left = rect.x + static_cast<int32_t>(rect.width) * index / 3;
   const int right = rect.x + static_cast<int32_t>(rect.width) * (index + 1) / 3;
   return fui::Rect{static_cast<int16_t>(left), rect.y, static_cast<int16_t>(right - left), rect.height};
+}
+
+constexpr uint8_t portraitCardRowCount(const uint8_t holeCount) { return holeCount > 9 ? 12 : 11; }
+
+// Column layout for the vertical portrait scorecard: Hole, optional Par, then players.
+constexpr fui::Rect portraitCardColumn(const fui::Rect row, const uint8_t col, const bool hasPar,
+                                       const uint8_t playerCount) {
+  const uint8_t players = playerCount == 0 ? 1 : (playerCount > 4 ? 4 : playerCount);
+  const uint8_t totalCols = static_cast<uint8_t>(1 + (hasPar ? 1 : 0) + players);
+  if (col >= totalCols || row.width <= 0 || row.height <= 0) return {};
+  const int holeW = clampValue(row.width / 8, 42, 60);
+  const int parW = hasPar ? clampValue(row.width / 9, 36, 52) : 0;
+  if (col == 0) return {row.x, row.y, static_cast<int16_t>(holeW), row.height};
+  if (hasPar && col == 1) {
+    return {static_cast<int16_t>(row.x + holeW), row.y, static_cast<int16_t>(parW), row.height};
+  }
+  const int playerIdx = col - (hasPar ? 2 : 1);
+  const int playerStart = row.x + holeW + parW;
+  const int playerArea = maxValue(row.width - holeW - parW, 0);
+  const int left = playerStart + static_cast<int32_t>(playerArea) * playerIdx / players;
+  const int right = playerStart + static_cast<int32_t>(playerArea) * (playerIdx + 1) / players;
+  return {static_cast<int16_t>(left), row.y, static_cast<int16_t>(right - left), row.height};
 }
 
 struct CardLayout {

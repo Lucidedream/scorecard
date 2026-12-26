@@ -40,10 +40,9 @@ class GolfHistoryActivity final : public GolfUiListActivity {
   std::unique_ptr<HistoryLookupScratch> lookupOwner;
   HistoryState* activeState = &residentState;
   HistoryState* stagingState = nullptr;
-  freeink::ui::ListItem visibleRows[WINDOW_ROWS]{};
-  freeink::ui::ListProps listProps{};
   char visibleValues[WINDOW_ROWS][20]{};
-  char visibleDates[WINDOW_ROWS][GOLF_DATE_BUFFER_SIZE]{};
+  char visibleDates[WINDOW_ROWS][40]{};
+  char visibleUnits[WINDOW_ROWS][12]{};
   const uint8_t playerSlot;
   char fallbackName[GolfPlayer::NAME_CAPACITY]{};
   char playerLabel[GOLF_PLAYER_LABEL_CAPACITY]{};

@@ -1,5 +1,7 @@
 #include "GolfHistoryActivity.h"
 
+#include "GolfListNav.h"
+
 #if defined(CROSSPOINT_GOLF)
 
 #include <HalStorage.h>
@@ -11,6 +13,7 @@
 
 #include "GolfHistoryRoundMenuActivity.h"
 #include "GolfRoundSummaryActivity.h"
+#include "GolfTiles.h"
 #include "GolfUiLayout.h"
 #include "components/UITheme.h"
 #include "golf/GolfRoundFile.h"
@@ -182,38 +185,28 @@ void GolfHistoryActivity::buildScreen(UiScreen& screen) {
     return;
   }
 
-  listProps = {};
-  listProps.count = activeState->history.count();
-  listProps.action = ACTION_ROW;
-  listProps.inputMask = fui::InputTouch;
-  syncListViewport(screen, listProps, /*hasSubtitle=*/true);
-  const uint16_t first = listProps.topIndex;
-  const uint16_t remaining = static_cast<uint16_t>(activeState->history.count() - first);
-  const uint16_t count = remaining < WINDOW_ROWS ? remaining : WINDOW_ROWS;
-  for (uint16_t windowIndex = 0; windowIndex < count; ++windowIndex) {
-    const GolfHistoryEntry& entry = activeState->history.newest(static_cast<uint8_t>(first + windowIndex));
-    visibleRows[windowIndex] = {};
-    visibleRows[windowIndex].label = entry.course;
-    visibleDates[windowIndex][0] = '\0';
-    if (golfFormatDate(entry.dateYmd, visibleDates[windowIndex], sizeof(visibleDates[windowIndex]))) {
-      visibleRows[windowIndex].subtitle = visibleDates[windowIndex];
-    }
-    visibleRows[windowIndex].actionValue = static_cast<int16_t>(first + windowIndex);
-    if (golfHistoryShowsToPar(entry)) {
-      char toPar[8];
-      formatToPar(static_cast<int16_t>(entry.strokes) - entry.par, toPar, sizeof(toPar));
-      snprintf(visibleValues[windowIndex], sizeof(visibleValues[windowIndex]), tr(STR_GOLF_SCORE_TO_PAR_COMPACT_FORMAT),
-               static_cast<unsigned>(entry.strokes), toPar);
+  const auto body = screen.body();
+  const int visible = golfui::minValue(golfui::courseCardsPerPage(body), static_cast<int>(WINDOW_ROWS));
+  golfui::syncWindowedNav(nav, listCount(), visible);
+  for (int offset = 0; offset < visible && nav.top + offset < listCount(); ++offset) {
+    const int absolute = nav.top + offset;
+    const GolfHistoryEntry& entry = activeState->history.newest(static_cast<uint8_t>(absolute));
+    char date[GOLF_DATE_BUFFER_SIZE]{};
+    char holes[20]{};
+    snprintf(holes, sizeof(holes), tr(STR_GOLF_COURSE_HOLES_FORMAT), static_cast<unsigned>(entry.holes));
+    if (golfFormatDate(entry.dateYmd, date, sizeof(date))) {
+      snprintf(visibleDates[offset], sizeof(visibleDates[offset]), "%s%s%s", date, tr(STR_GOLF_TEE_JOIN), holes);
     } else {
-      snprintf(visibleValues[windowIndex], sizeof(visibleValues[windowIndex]), "%u",
-               static_cast<unsigned>(entry.strokes));
+      snprintf(visibleDates[offset], sizeof(visibleDates[offset]), "%s", holes);
     }
-    visibleRows[windowIndex].value = visibleValues[windowIndex];
+    snprintf(visibleValues[offset], sizeof(visibleValues[offset]), "%u", static_cast<unsigned>(entry.strokes));
+    visibleUnits[offset][0] = '\0';
+    if (golfHistoryShowsToPar(entry)) {
+      formatToPar(static_cast<int16_t>(entry.strokes) - entry.par, visibleUnits[offset], sizeof(visibleUnits[offset]));
+    }
+    golfui::drawCourseCard(screen, golfui::courseCard(body, offset), ACTION_ROW, absolute, absolute == nav.selected,
+                           entry.course, visibleDates[offset], visibleValues[offset], visibleUnits[offset]);
   }
-  listProps.items = visibleRows;
-  listProps.itemsWindowFirst = first;
-  listProps.itemsWindowCount = count;
-  screen.list(listProps);
 }
 
 void GolfHistoryActivity::drawChrome() {

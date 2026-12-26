@@ -45,4 +45,5 @@ class GolfPlayerSelectActivity final : public GolfUiListActivity {
   void scanPlayers();
   void publishPlayers(bool success);
   bool rowIsEnabled(int index) const;
+  bool openPlayer(uint8_t slot, bool finishOnReturn);
 };

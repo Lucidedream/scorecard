@@ -2,6 +2,7 @@
 
 #if defined(CROSSPOINT_GOLF)
 
+#include <FreeInkUIIcon.h>
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -14,13 +15,49 @@
 #include "GolfReviewFormat.h"
 #include "GolfRoundExportActivity.h"
 #include "GolfStatisticsActivity.h"
+#include "GolfTiles.h"
 #include "GolfUiLayout.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "components/UITheme.h"
+#include "components/icons/golfTileIcons.h"
+#include "components/icons/listIcons.h"
 #include "golf/GolfRoundFile.h"
 #include "golf/RoundArchive.h"
 
 namespace fui = freeink::ui;
+
+namespace {
+enum class HistoryAction : uint8_t { ViewCard, HoleByHole, Statistics, Send, EditRound, DeleteRound, None };
+
+constexpr HistoryAction historyActionAt(const int index, const bool touch) {
+  if (index < 0 || index >= 6) return HistoryAction::None;
+  constexpr HistoryAction TOUCH[] = {HistoryAction::ViewCard, HistoryAction::HoleByHole, HistoryAction::Statistics,
+                                     HistoryAction::Send,     HistoryAction::EditRound,  HistoryAction::DeleteRound};
+  constexpr HistoryAction LIST[] = {HistoryAction::ViewCard,   HistoryAction::HoleByHole, HistoryAction::EditRound,
+                                    HistoryAction::Statistics, HistoryAction::Send,       HistoryAction::DeleteRound};
+  return touch ? TOUCH[index] : LIST[index];
+}
+
+const char* historyActionLabel(const HistoryAction action, const bool multiplayer) {
+  switch (action) {
+    case HistoryAction::ViewCard:
+      return tr(STR_GOLF_VIEW_CARD);
+    case HistoryAction::HoleByHole:
+      return tr(STR_GOLF_HOLE_BY_HOLE);
+    case HistoryAction::Statistics:
+      return tr(STR_GOLF_STATISTICS);
+    case HistoryAction::Send:
+      return tr(STR_GOLF_EXPORT_SEND);
+    case HistoryAction::EditRound:
+      return tr(STR_GOLF_EDIT_ROUND);
+    case HistoryAction::DeleteRound:
+      return multiplayer ? tr(STR_GOLF_REMOVE_PLAYER) : tr(STR_GOLF_DELETE_ROUND);
+    case HistoryAction::None:
+      return "";
+  }
+  return "";
+}
+}  // namespace
 
 GolfHistoryRoundMenuActivity::GolfHistoryRoundMenuActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                                            const GolfRound& archivedRound, const char* filename,
@@ -38,14 +75,12 @@ void GolfHistoryRoundMenuActivity::onEnter() {
     finish();
     return;
   }
-  rows[0].label = tr(STR_GOLF_APP_TITLE);
-  rows[1].label = tr(STR_GOLF_HOLE_BY_HOLE);
-  rows[2].label = tr(STR_GOLF_EDIT_ROUND);
-  rows[3].label = tr(STR_GOLF_STATISTICS);
-  rows[4].label = tr(STR_GOLF_EXPORT_SEND);
-  rows[5].label = tr(STR_GOLF_DELETE_ROUND);
+  const bool touch = mappedInput.hasTouch();
+  const bool multiplayer = golfEnabledPlayerCount(round) > 1;
   for (uint8_t i = 0; i < ROW_COUNT; ++i) {
-    rows[i].value = ">";
+    rows[i] = {};
+    rows[i].label = historyActionLabel(historyActionAt(i, touch), multiplayer);
+    rows[i].value = touch ? nullptr : ">";
     rows[i].actionValue = i;
   }
   if (playerSlot >= GolfRound::MAX_PLAYERS || !golfPlayerIsEnabled(round.players[playerSlot])) {
@@ -62,59 +97,72 @@ void GolfHistoryRoundMenuActivity::onEnter() {
   UiListActivity::onEnter();
 }
 
+bool GolfHistoryRoundMenuActivity::handleCustomInput() {
+  if (!mappedInput.hasTouch() || mappedInput.wasBackGesture()) return false;
+  const auto swipe = mappedInput.wasSwipe();
+  if (swipe != MappedInputManager::SwipeDir::Up && swipe != MappedInputManager::SwipeDir::Down) return false;
+  routeTouch(mappedInput);
+  return true;
+}
+
 void GolfHistoryRoundMenuActivity::activateIndex(const int index) {
   app.clearTapFlash();
-  if (index == 0) {
-    auto card = makeUniqueNoThrow<GolfCardActivity>(renderer, mappedInput, round);
-    if (!card) {
-      LOG_ERR("GOLF", "OOM: archived card activity");
+  switch (historyActionAt(index, mappedInput.hasTouch())) {
+    case HistoryAction::ViewCard: {
+      auto card = makeUniqueNoThrow<GolfCardActivity>(renderer, mappedInput, round);
+      if (!card) {
+        LOG_ERR("GOLF", "OOM: archived card activity");
+        return;
+      }
+      startActivityForResult(std::move(card), nullptr);
       return;
     }
-    startActivityForResult(std::move(card), nullptr);
-    return;
-  }
-  if (index == 1) {
-    auto holes = makeUniqueNoThrow<GolfHoleReviewActivity>(renderer, mappedInput, round, playerSlot);
-    if (!holes) {
-      LOG_ERR("GOLF", "OOM: hole review activity");
+    case HistoryAction::HoleByHole: {
+      auto holes = makeUniqueNoThrow<GolfHoleReviewActivity>(renderer, mappedInput, round, playerSlot);
+      if (!holes) {
+        LOG_ERR("GOLF", "OOM: hole review activity");
+        return;
+      }
+      startActivityForResult(std::move(holes), nullptr);
       return;
     }
-    startActivityForResult(std::move(holes), nullptr);
-    return;
-  }
-  if (index == 2) {
-    openGolfEdit(*this, renderer, mappedInput, archiveFilename, round, playerSlot);
-    return;
-  }
-  if (index == 3) {
-    auto statistics = makeUniqueNoThrow<GolfStatisticsActivity>(renderer, mappedInput, round, playerSlot);
-    if (!statistics) {
-      LOG_ERR("GOLF", "OOM: statistics activity");
+    case HistoryAction::EditRound:
+      openGolfEdit(*this, renderer, mappedInput, archiveFilename, round, playerSlot);
+      return;
+    case HistoryAction::Statistics: {
+      auto statistics = makeUniqueNoThrow<GolfStatisticsActivity>(renderer, mappedInput, round, playerSlot);
+      if (!statistics) {
+        LOG_ERR("GOLF", "OOM: statistics activity");
+        return;
+      }
+      startActivityForResult(std::move(statistics), nullptr);
       return;
     }
-    startActivityForResult(std::move(statistics), nullptr);
-    return;
-  }
-  if (index == 4) {
-    auto transfer =
-        makeUniqueNoThrow<GolfRoundExportActivity>(renderer, mappedInput, round, playerSlot, true, archiveFilename);
-    if (!transfer) {
-      LOG_ERR("GOLF", "OOM: archived export activity");
+    case HistoryAction::Send: {
+      auto transfer =
+          makeUniqueNoThrow<GolfRoundExportActivity>(renderer, mappedInput, round, playerSlot, true, archiveFilename);
+      if (!transfer) {
+        LOG_ERR("GOLF", "OOM: archived export activity");
+        {
+          RenderLock lock(*this);
+          exportFailed = true;
+        }
+        requestUpdate();
+        return;
+      }
       {
         RenderLock lock(*this);
-        exportFailed = true;
+        exportFailed = false;
       }
-      requestUpdate();
+      startActivityForResult(std::move(transfer), nullptr);
       return;
     }
-    {
-      RenderLock lock(*this);
-      exportFailed = false;
-    }
-    startActivityForResult(std::move(transfer), nullptr);
-    return;
+    case HistoryAction::DeleteRound:
+      confirmDelete();
+      return;
+    case HistoryAction::None:
+      return;
   }
-  if (index == 5) confirmDelete();
 }
 
 void GolfHistoryRoundMenuActivity::confirmDelete() {
@@ -158,6 +206,11 @@ void GolfHistoryRoundMenuActivity::buildScreen(UiScreen& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto chrome = golfui::chromeLayout(renderer, mappedInput, screen.frame().safeRect(), metrics.topPadding);
   screen.setContentMargin(chrome.contentMargins);
+  if (mappedInput.hasTouch()) {
+    screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
+    drawTouchMenu(screen);
+    return;
+  }
 
   const int16_t smallLine = screen.target().lineHeight(screen.theme().smallText.font);
   const int16_t bodyLine = screen.target().lineHeight(screen.theme().bodyText.font);
@@ -187,6 +240,45 @@ void GolfHistoryRoundMenuActivity::buildScreen(UiScreen& screen) {
   screen.target().text(fui::Rect{band.x, band.y, band.width, lineHeight}, infoLine1, infoStyle);
   screen.target().text(fui::Rect{band.x, static_cast<int16_t>(band.y + lineHeight), band.width, lineHeight}, infoLine2,
                        infoStyle);
+}
+
+void GolfHistoryRoundMenuActivity::drawTouchMenu(UiScreen& screen) {
+  const auto gap = screen.theme().spaceMd;
+  auto ctxStyle = screen.theme().smallText;
+  ctxStyle.align = fui::TextAlign::Center;
+  if (deleteFailed || exportFailed) {
+    snprintf(touchContext, sizeof(touchContext), "%s",
+             deleteFailed ? tr(STR_GOLF_DELETE_ERROR) : tr(STR_GOLF_EXPORT_ERROR));
+  } else {
+    snprintf(touchContext, sizeof(touchContext), "%s%s%s", infoLine1, tr(STR_GOLF_TEE_JOIN), infoLine2);
+  }
+  screen.target().text(screen.takeTop(screen.target().lineHeight(ctxStyle.font) + gap, gap), touchContext, ctxStyle);
+  const auto body = golfui::inset(screen.body(), {0, 0, gap, 0});
+  const int selected = nav.selected.load();
+  for (uint8_t i = 0; i < ROW_COUNT; ++i) {
+    const auto cell = golfui::roundMenuCell(body, ROW_COUNT, i, gap);
+    const auto action = historyActionAt(i, true);
+    if (i < ROW_COUNT - 2) {
+      const auto& icon = action == HistoryAction::ViewCard     ? icon_table_32
+                         : action == HistoryAction::HoleByHole ? icon_list_32
+                         : action == HistoryAction::Statistics ? icon_chart_column_32
+                                                               : icon_smartphone_32;
+      golfui::drawTile(screen, cell, ACTION_ROW, i, selected == i, fui::bitmapFromIcon(icon), rows[i].label);
+    } else {
+      buttonProps = {};
+      buttonProps.action = ACTION_ROW;
+      buttonProps.value = i;
+      buttonProps.inputMask = fui::InputTouch;
+      buttonProps.label = rows[i].label;
+      buttonProps.icon =
+          fui::bitmapFromIcon(action == HistoryAction::EditRound ? icon_scroll_text_24 : icon_trash_2_24);
+      buttonProps.text = body.width < body.height ? screen.theme().smallText : screen.theme().bodyText;
+      buttonProps.text.align = fui::TextAlign::Center;
+      buttonProps.text.bold = true;
+      buttonProps.state = selected == i ? fui::StateSelected : fui::StateNormal;
+      screen.button(buttonProps, cell);
+    }
+  }
 }
 
 void GolfHistoryRoundMenuActivity::drawChrome() {

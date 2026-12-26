@@ -102,6 +102,12 @@ void GolfCardActivity::loop() {
     finish();
     return;
   }
+  const int swipeDelta = golfui::pagingSwipeDelta(mappedInput);
+  if (swipeDelta != 0) {
+    routeTouch(mappedInput);
+    changeTab(swipeDelta);
+    return;
+  }
   const int frontDelta = input.releasedFrontNavigationDelta();
   if (frontDelta != 0) {
     changeTab(frontDelta);
@@ -123,9 +129,36 @@ void GolfCardActivity::buildScreen(UiScreen& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto chrome = golfui::chromeLayout(renderer, mappedInput, screen.frame().safeRect(), metrics.topPadding);
   screen.setContentMargin(chrome.contentMargins);
+  const auto body = screen.body();
+  portraitLayout = body.width < body.height;
+  const uint8_t first = round.holeCount == 18 && activeTab == 1 ? 9 : 0;
+  const char* segmentLabel = first == 0 && round.holeCount == 18 ? tr(STR_GOLF_OUT)
+                             : first == 9                        ? tr(STR_GOLF_IN)
+                                                                 : nullptr;
+  if (portraitLayout) {
+    const auto gap = screen.theme().spaceMd;
+    screen.spacer(gap);
+    if (round.holeCount == 18) {
+      const auto seg = golfui::inset(screen.takeTop(44, gap), {0, gap, 0, gap});
+      for (uint8_t i = 0; i < 2; ++i) {
+        pillProps = {};
+        pillProps.label = i == 0 ? tr(STR_GOLF_FRONT_NINE) : tr(STR_GOLF_BACK_NINE);
+        pillProps.action = ACTION_TAB;
+        pillProps.value = i;
+        pillProps.inputMask = fui::InputTouch;
+        pillProps.text = screen.theme().bodyText;
+        pillProps.text.bold = true;
+        pillProps.state = activeTab == i ? fui::StateSelected : fui::StateNormal;
+        screen.button(pillProps, golfui::sortSegmentCell(seg, i));
+      }
+    }
+    buildPortraitCard(screen, golfui::inset(screen.body(), {0, gap, gap, gap}), first, segmentLabel);
+    return;
+  }
+
   const int16_t fontMinimum = screen.target().lineHeight(screen.theme().smallText.font);
-  const auto layout = golfui::makeCardLayout(screen.body(), round.holeCount == 18, metrics.tabBarHeight,
-                                             metrics.verticalSpacing, playerCount, golfHasPar(round), fontMinimum);
+  const auto layout = golfui::makeCardLayout(body, round.holeCount == 18, metrics.tabBarHeight, metrics.verticalSpacing,
+                                             playerCount, golfHasPar(round), fontMinimum);
   if (round.holeCount == 18) {
     segmentTabs[0] = {tr(STR_GOLF_FRONT_NINE), {}, {}, 0, activeTab == 0, true};
     segmentTabs[1] = {tr(STR_GOLF_BACK_NINE), {}, {}, 1, activeTab == 1, true};
@@ -138,11 +171,125 @@ void GolfCardActivity::buildScreen(UiScreen& screen) {
     tabProps.divider = true;
     fui::tabBar(screen.frame(), layout.tabs, tabProps);
   }
-  const uint8_t first = round.holeCount == 18 && activeTab == 1 ? 9 : 0;
-  buildCard(screen, layout.table, first,
-            first == 0 && round.holeCount == 18 ? tr(STR_GOLF_OUT)
-            : first == 9                        ? tr(STR_GOLF_IN)
-                                                : nullptr);
+  buildCard(screen, layout.table, first, segmentLabel);
+}
+
+void GolfCardActivity::buildPortraitCard(UiScreen& screen, const fui::Rect tableRect, const uint8_t firstHole,
+                                         const char* segmentLabel) {
+  const bool hasPar = golfHasPar(round);
+  const bool hasSub = segmentLabel != nullptr;
+  const uint8_t rows = golfui::portraitCardRowCount(round.holeCount);
+  const uint8_t lastHole = static_cast<uint8_t>(firstHole + 9);
+  const uint8_t pCount = playerCount > 0 ? playerCount : 1;
+  const uint8_t firstPlayerCol = hasPar ? 2 : 1;
+  const auto black = fui::Paint::solid(fui::Color::Black);
+  auto cellStyle = pCount > 2 ? screen.theme().smallText : screen.theme().bodyText;
+  auto hdrStyle = screen.theme().smallText;
+  hdrStyle.bold = true;
+  auto drawCell = [&](const fui::Rect rowRect, const uint8_t col, const char* text, fui::TextStyle style,
+                      const fui::TextAlign align) {
+    style.align = align;
+    style.maxLines = 1;
+    screen.target().text(golfui::inset(golfui::portraitCardColumn(rowRect, col, hasPar, pCount), {0, 6, 0, 6}), text,
+                         style);
+  };
+
+  // Row 0: column header.
+  const auto hdrRect = golfui::evenRow(tableRect, rows, 0);
+  drawCell(hdrRect, 0, tr(STR_GOLF_HOLE), hdrStyle, fui::TextAlign::Left);
+  if (hasPar) drawCell(hdrRect, 1, tr(STR_GOLF_PAR), hdrStyle, fui::TextAlign::Center);
+  for (uint8_t p = 0; p < playerCount; ++p) {
+    drawCell(hdrRect, static_cast<uint8_t>(firstPlayerCol + p), round.players[playerSlots[p]].name, hdrStyle,
+             fui::TextAlign::Right);
+  }
+  screen.target().line({hdrRect.x, static_cast<int16_t>(hdrRect.bottom() - 2)},
+                       {static_cast<int16_t>(hdrRect.right() - 1), static_cast<int16_t>(hdrRect.bottom() - 2)}, 2,
+                       black);
+
+  // Rows 1..9: nine holes.
+  char buf[20];
+  for (uint8_t offset = 0; offset < 9; ++offset) {
+    const uint8_t hole = static_cast<uint8_t>(firstHole + offset);
+    const auto rowRect = golfui::evenRow(tableRect, rows, static_cast<uint8_t>(1 + offset));
+    auto holeStyle = cellStyle;
+    holeStyle.bold = true;
+    snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(hole + 1));
+    drawCell(rowRect, 0, buf, holeStyle, fui::TextAlign::Left);
+    if (hasPar) {
+      snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(round.par[hole]));
+      drawCell(rowRect, 1, buf, cellStyle, fui::TextAlign::Center);
+    }
+    for (uint8_t p = 0; p < playerCount; ++p) {
+      const GolfPlayerScore& score = round.players[playerSlots[p]].score;
+      if (entered(round, score, hole)) {
+        const unsigned strokes = static_cast<unsigned>(golfHoleScore(round, score, hole));
+        if (score.penaltyCount[hole] > 0) {
+          const char* mark =
+              golfObsForHole(score, hole) > 0 ? tr(STR_GOLF_OUT_OF_BOUNDS_SHORT_TAG) : tr(STR_GOLF_HAZARD_TAG);
+          snprintf(buf, sizeof(buf), "%u %s", strokes, mark);
+        } else {
+          snprintf(buf, sizeof(buf), "%u", strokes);
+        }
+      } else {
+        snprintf(buf, sizeof(buf), "·");
+      }
+      drawCell(rowRect, static_cast<uint8_t>(firstPlayerCol + p), buf, holeStyle, fui::TextAlign::Right);
+    }
+    screen.target().line({rowRect.x, static_cast<int16_t>(rowRect.bottom() - 1)},
+                         {static_cast<int16_t>(rowRect.right() - 1), static_cast<int16_t>(rowRect.bottom() - 1)}, 1,
+                         black);
+  }
+
+  // Optional OUT / IN subtotal row for 18-hole rounds.
+  auto sumStyle = cellStyle;
+  sumStyle.bold = true;
+  if (hasSub) {
+    const auto subRect = golfui::evenRow(tableRect, rows, 10);
+    screen.target().line({subRect.x, subRect.y}, {static_cast<int16_t>(subRect.right() - 1), subRect.y}, 2, black);
+    drawCell(subRect, 0, segmentLabel, sumStyle, fui::TextAlign::Left);
+    if (hasPar) {
+      snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(parRangeTotal(round, firstHole, lastHole)));
+      drawCell(subRect, 1, buf, sumStyle, fui::TextAlign::Center);
+    }
+    for (uint8_t p = 0; p < playerCount; ++p) {
+      const GolfPlayerScore& score = round.players[playerSlots[p]].score;
+      if (anyEntered(round, score, firstHole, lastHole)) {
+        snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(scoreRangeTotal(round, score, firstHole, lastHole)));
+      } else {
+        snprintf(buf, sizeof(buf), "·");
+      }
+      drawCell(subRect, static_cast<uint8_t>(firstPlayerCol + p), buf, sumStyle, fui::TextAlign::Right);
+    }
+  }
+
+  // Final inverted TOT bar.
+  const auto totRect = golfui::evenRow(tableRect, rows, static_cast<uint8_t>(rows - 1));
+  screen.target().fill(totRect, black);
+  auto totStyle = sumStyle;
+  totStyle.color = fui::Color::White;
+  drawCell(totRect, 0, tr(STR_GOLF_TOTAL_SHORT), totStyle, fui::TextAlign::Left);
+  if (hasPar) {
+    snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(parRangeTotal(round, 0, round.holeCount)));
+    drawCell(totRect, 1, buf, totStyle, fui::TextAlign::Center);
+  }
+  for (uint8_t p = 0; p < playerCount; ++p) {
+    const GolfPlayerScore& score = round.players[playerSlots[p]].score;
+    if (anyEntered(round, score, 0, round.holeCount)) {
+      const uint16_t total = scoreRangeTotal(round, score, 0, round.holeCount);
+      if (hasPar && playerCount <= 2) {
+        char toPar[8];
+        golfFormatReviewToPar(static_cast<int16_t>(total) - static_cast<int16_t>(golfParTotal(round, score)),
+                              tr(STR_GOLF_EVEN), tr(STR_GOLF_TO_PAR_POSITIVE_FORMAT),
+                              tr(STR_GOLF_TO_PAR_NEGATIVE_FORMAT), toPar, sizeof(toPar));
+        snprintf(buf, sizeof(buf), tr(STR_GOLF_ROUND_STATUS_FORMAT), static_cast<unsigned>(total), toPar);
+      } else {
+        snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(total));
+      }
+    } else {
+      snprintf(buf, sizeof(buf), "·");
+    }
+    drawCell(totRect, static_cast<uint8_t>(firstPlayerCol + p), buf, totStyle, fui::TextAlign::Right);
+  }
 }
 
 void GolfCardActivity::buildCard(UiScreen& screen, const fui::Rect tableRect, const uint8_t firstHole,
@@ -246,7 +393,7 @@ void GolfCardActivity::buildCard(UiScreen& screen, const fui::Rect tableRect, co
 }
 
 void GolfCardActivity::drawPenaltyMarkers() const {
-  if (tableRows == 0 || tableDataColumns == 0 || dataWidth <= 0) return;
+  if (portraitLayout || tableRows == 0 || tableDataColumns == 0 || dataWidth <= 0) return;
   for (uint8_t playerRow = 0; playerRow < playerCount; ++playerRow) {
     const GolfPlayerScore& score = round.players[playerSlots[playerRow]].score;
     const uint8_t displayRow = static_cast<uint8_t>(tableHeaderRows + playerRow);

@@ -37,11 +37,18 @@ class GolfCoursePickerActivity final : public GolfUiListActivity {
   bool standalone = false;
   GolfPickerContext context(uint16_t selected) const;
   static constexpr uint8_t PAGE_ROWS = 16;
+  struct RecentCard {
+    char name[40]{};
+    char detail[96]{};
+    char figure[16]{};
+    char unit[32]{};
+  };
   struct Scratch {
     GolfCatalogRegionsReader catalog;
     GolfCourse course;
     GolfCatalogRecord a;
     GolfCourseCatalogInfo info;
+    RecentCard recentCards[5]{};
     char bytes[GOLF_CATALOG_RECORD_SIZE];
     char chunk[128];
   };
@@ -53,6 +60,8 @@ class GolfCoursePickerActivity final : public GolfUiListActivity {
   uint16_t mapCount = 0;
   char figures[PAGE_ROWS][16]{};
   char units[PAGE_ROWS][32]{};
+  int hubTileCount() const { return 1 + (hasCatalog ? 1 : 0); }
+  bool isHubRecent(int index) const { return level == Level::Hub && index >= hubTileCount(); }
   const char* hubLabel(int index) const;
   bool handleCustomInput() override;
   void navigateButtons() override;

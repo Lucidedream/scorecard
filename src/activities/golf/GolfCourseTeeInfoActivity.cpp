@@ -64,6 +64,12 @@ void GolfCourseTeeInfoActivity::loop() {
     finish();
     return;
   }
+  const int swipeDelta = golfui::pagingSwipeDelta(mappedInput);
+  if (swipeDelta != 0) {
+    routeTouch(mappedInput);
+    changeTab(swipeDelta);
+    return;
+  }
   const int frontDelta = input.releasedFrontNavigationDelta();
   if (frontDelta != 0) {
     changeTab(frontDelta);

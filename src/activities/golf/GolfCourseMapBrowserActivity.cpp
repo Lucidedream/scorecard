@@ -16,12 +16,23 @@
 #include "GolfReviewFormat.h"
 #include "GolfUiLayout.h"
 #include "components/UITheme.h"
+#include "components/icons/golfTileIcons.h"
 #include "fontIds.h"
 #include "golf/GolfGlanceTees.h"
 
 namespace {
 
 constexpr int16_t HOLE_BAND_HEIGHT = 84;
+
+void blitIcon(const GfxRenderer& renderer, const freeink::Icon& icon, const int x, const int y) {
+  const int rowBytes = (icon.w + 7) / 8;
+  for (int row = 0; row < icon.h; ++row) {
+    for (int col = 0; col < icon.w; ++col) {
+      const uint8_t byte = icon.bits[row * rowBytes + (col >> 3)];
+      if (((byte >> (7 - (col & 7))) & 1) == 0) renderer.drawPixel(x + col, y + row, true);
+    }
+  }
+}
 
 }  // namespace
 
@@ -146,7 +157,12 @@ void GolfCourseMapBrowserActivity::drawHoleBand(const freeink::ui::Rect rect) co
   golfDrawLargeNumber(renderer, rect.x + rect.width / 4, digitY, digitHeight,
                       static_cast<uint16_t>(course.nineCount >= 2 ? currentHole % 9 + 1 : currentHole + 1));
 
-  const int right = rect.x + rect.width - padding;
+  int right = rect.x + rect.width - padding;
+  if (mappedInput.hasTouch()) {
+    const auto& icon = icon_chevron_right_24;
+    blitIcon(renderer, icon, rect.right() - icon.w - 4, rect.y + (rect.height - icon.h) / 2);
+    right = rect.right() - icon.w - 8;
+  }
   int y = rect.y + 4;
   const uint8_t par = currentHole < (9 * course.nineCount) ? course.nines[currentHole / 9].par[currentHole % 9] : 0;
   char line[64];

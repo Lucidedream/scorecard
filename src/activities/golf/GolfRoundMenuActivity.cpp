@@ -81,7 +81,9 @@ const char* GolfRoundMenuActivity::headerTitle() const {
 bool GolfRoundMenuActivity::handleCustomInput() {
   if (!mappedInput.hasTouch() || mappedInput.wasBackGesture()) return false;
   const auto swipe = mappedInput.wasSwipe();
-  return swipe == MappedInputManager::SwipeDir::Up || swipe == MappedInputManager::SwipeDir::Down;
+  if (swipe != MappedInputManager::SwipeDir::Up && swipe != MappedInputManager::SwipeDir::Down) return false;
+  routeTouch(mappedInput);
+  return true;
 }
 
 void GolfRoundMenuActivity::activateIndex(const int index) {
@@ -239,6 +241,8 @@ void GolfRoundMenuActivity::drawTouchMenu(UiScreen& screen) const {
       button.label = rows[i].label;
       if (action == golfmenu::FINISH) button.icon = fui::bitmapFromIcon(icon_flag_24);
       if (action == golfmenu::ABANDON) button.icon = fui::bitmapFromIcon(icon_circle_x_24);
+      if (action == golfmenu::SAVE_CHANGES) button.icon = fui::bitmapFromIcon(icon_circle_check_24);
+      if (action == golfmenu::DISCARD_CHANGES) button.icon = fui::bitmapFromIcon(icon_circle_x_24);
       button.text = button.icon && body.width < body.height ? screen.theme().smallText : screen.theme().bodyText;
       button.text.align = fui::TextAlign::Center;
       button.text.bold = true;

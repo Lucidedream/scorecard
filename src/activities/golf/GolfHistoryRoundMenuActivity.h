@@ -19,10 +19,12 @@ class GolfHistoryRoundMenuActivity final : public GolfUiListActivity {
   GolfRound round{};
   freeink::ui::ListItem rows[ROW_COUNT]{};
   freeink::ui::ListProps listProps{};
+  freeink::ui::ButtonProps buttonProps{};
   char archiveFilename[GOLF_ROUND_FILENAME_BUFFER_SIZE]{};
   char status[20]{};
   char infoLine1[48]{};
   char infoLine2[48]{};
+  char touchContext[104]{};
   char deletePrompt[128]{};
   uint8_t playerSlot = GolfRound::NO_PLAYER;
   bool deleteFailed = false;
@@ -30,6 +32,8 @@ class GolfHistoryRoundMenuActivity final : public GolfUiListActivity {
 
   int listCount() const override { return ROW_COUNT; }
   void buildScreen(UiScreen& screen) override;
+  void drawTouchMenu(UiScreen& screen);
+  bool handleCustomInput() override;
   void activateIndex(int index) override;
   void drawChrome() override;
   void drawFooter() override;

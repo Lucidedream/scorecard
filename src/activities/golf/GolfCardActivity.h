@@ -34,12 +34,14 @@ class GolfCardActivity final : public Activity, protected UiAppHost {
   freeink::ui::TabItem segmentTabs[2]{};
   freeink::ui::TabBarProps tabProps{};
   freeink::ui::TableProps tableProps{};
+  freeink::ui::ButtonProps pillProps{};
   uint8_t playerSlots[GolfRound::MAX_PLAYERS]{};
   char playerLabels[GolfRound::MAX_PLAYERS][GOLF_PLAYER_LABEL_CAPACITY]{};
   uint8_t playerCount = 0;
   uint8_t activeTab = 0;
   bool firstPaint = true;
   bool archived = false;
+  bool portraitLayout = false;
   int16_t tableTop = 0;
   int16_t tableHeight = 0;
   int16_t dataLeft = 0;
@@ -53,6 +55,7 @@ class GolfCardActivity final : public Activity, protected UiAppHost {
   static void tabTrampoline(const freeink::ui::ActionEvent& event, void* user);
   void buildScreen(UiScreen& screen);
   void buildCard(UiScreen& screen, freeink::ui::Rect tableRect, uint8_t firstHole, const char* segmentLabel);
+  void buildPortraitCard(UiScreen& screen, freeink::ui::Rect tableRect, uint8_t firstHole, const char* segmentLabel);
   void collectPlayers();
   void changeTab(int delta);
   void drawPenaltyMarkers() const;

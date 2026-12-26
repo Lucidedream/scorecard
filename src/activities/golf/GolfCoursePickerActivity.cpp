@@ -58,9 +58,14 @@ void GolfCoursePickerActivity::onEnter() {
         initial.level = Level::Hub;
     } else if (initial.level == Level::Regions && !hasCatalog) {
       initial.level = Level::Hub;
+    } else if (initial.level == Level::Recent) {
+      initial.level = Level::Hub;
+      initial.selected = static_cast<uint16_t>(hubTileCount() + initial.selected);
     }
     enterLevel(initial.level == Level::MyCourses ? Level::Hub : initial.level);
-    nav.reset(initial.level == Level::MyCourses ? initial.parentSelected : initial.selected);
+    if (standalone || initial.level == Level::MyCourses) {
+      nav.reset(initial.level == Level::MyCourses ? initial.parentSelected : initial.selected);
+    }
   }
   if (initial.level == Level::MyCourses && mode == Mode::Browse)
     openMyCourses(initial.skipHub);
@@ -102,6 +107,27 @@ bool GolfCoursePickerActivity::resolveRecent(const char* name, void* user) {
   auto* self = static_cast<GolfCoursePickerActivity*>(user);
   if (self->recentCount >= 5 || !CourseStore::findByName(name, self->recent[self->recentCount], self->scratch->course))
     return false;
+  auto& card = self->scratch->recentCards[self->recentCount];
+  card = {};
+  const auto& course = self->scratch->course;
+  snprintf(card.name, sizeof(card.name), "%s", course.courseName);
+  uint16_t par = 0;
+  for (uint8_t n = 0; n < course.nineCount && n < 2; ++n)
+    for (auto p : course.nines[n].par) par += p;
+  snprintf(card.detail, sizeof(card.detail), tr(STR_GOLF_CARD_DETAIL_FORMAT), course.nineCount * 9, par,
+           CourseStore::hasMaps(course) ? tr(STR_GOLF_MAPS_LABEL) : tr(STR_GOLF_NO_MAPS_LABEL));
+  const auto& file = self->recent[self->recentCount];
+  if (file.source != GolfCourseSource::Catalog) {
+    snprintf(card.figure, sizeof(card.figure), "%u", par);
+    snprintf(card.unit, sizeof(card.unit), "%s", tr(STR_GOLF_PAR));
+  } else if (CourseStore::loadCatalogInfo(file, self->scratch->info) && self->scratch->info.hasRating) {
+    snprintf(card.figure, sizeof(card.figure), "%u.%u", self->scratch->info.rating / 10,
+             self->scratch->info.rating % 10);
+    snprintf(card.unit, sizeof(card.unit), tr(STR_GOLF_REVIEWS_FORMAT),
+             static_cast<unsigned long>(self->scratch->info.reviews));
+  } else {
+    snprintf(card.figure, sizeof(card.figure), "%s", tr(STR_GOLF_EM_DASH));
+  }
   ++self->recentCount;
   return true;
 }
@@ -133,7 +159,7 @@ void GolfCoursePickerActivity::loadRecent() {
 void GolfCoursePickerActivity::enterLevel(Level next) {
   if (level == Level::Search && next != Level::Search) searchKeys.reset();
   level = next;
-  nav.reset();
+  nav.reset(level == Level::Hub && recentCount ? hubTileCount() : 0);
   closeRouting();
   LOG_DBG("GOLF", "Catalog picker level %u: free heap %u", static_cast<unsigned>(level), ESP.getFreeHeap());
   requestUpdate();
@@ -143,7 +169,7 @@ int GolfCoursePickerActivity::listCount() const {
   if (level == Level::Regions) return scratch->catalog.count + 1;
   if (isCourseLevel()) return recordCount + (hasSort() ? 1 : 0);
   if (level == Level::Recent) return recentCount;
-  return (recentCount ? 1 : 0) + 1 + (hasCatalog ? 1 : 0);
+  return hubTileCount() + recentCount;
 }
 const char* GolfCoursePickerActivity::headerTitle() const {
   if (level == Level::Regions) return tr(STR_GOLF_BY_REGION);
@@ -246,11 +272,11 @@ void GolfCoursePickerActivity::sortRegion() {
   }
 }
 const char* GolfCoursePickerActivity::hubLabel(int index) const {
-  if (recentCount && index == 0) return tr(STR_GOLF_RECENT);
-  return index == (recentCount ? 1 : 0) ? tr(STR_GOLF_MY_COURSES) : tr(STR_GOLF_BY_REGION);
+  return index == 0 ? tr(STR_GOLF_MY_COURSES) : tr(STR_GOLF_BY_REGION);
 }
 golfui::FooterLabels GolfCoursePickerActivity::golfFooterLabels() const {
-  const bool card = level == Level::Recent || (isCourseLevel() && recordCount && nav.selected >= (hasSort() ? 1 : 0));
+  const bool card =
+      isHubRecent(nav.selected) || level == Level::Recent || (isCourseLevel() && recordCount && nav.selected >= (hasSort() ? 1 : 0));
   if (level == Level::Search && !recordCount) return {tr(STR_BACK), "", "", ""};
   return {tr(STR_BACK), card && mode == Mode::Play ? tr(STR_GOLF_START) : tr(STR_GOLF_OPEN),
           tr(STR_GOLF_BUTTON_PREVIOUS), tr(STR_GOLF_BUTTON_NEXT)};
@@ -333,20 +359,36 @@ void GolfCoursePickerActivity::buildScreen(UiScreen& screen) {
   if (nav.selected < 0 || nav.selected >= listCount()) nav.reset();
   if (level == Level::Hub) {
     const auto strip = golfui::takeTileStrip(screen, static_cast<int16_t>(metrics.verticalSpacing));
+    const int tiles = hubTileCount();
     golfui::syncWindowedNav(nav, listCount(), listCount());
-    for (int i = 0; i < listCount(); ++i) {
-      const bool recentTile = recentCount && i == 0;
-      const bool ownerTile = i == (recentCount ? 1 : 0);
-      golfui::drawTile(screen, golfui::tileCell(strip, listCount(), i), ACTION_ROW, i, nav.selected == i,
-                       fui::bitmapFromIcon(recentTile  ? icon_history_32
-                                           : ownerTile ? icon_flag_32
-                                                       : icon_map_pin_32),
-                       hubLabel(i));
+    for (int i = 0; i < tiles; ++i) {
+      golfui::drawTile(screen, golfui::tileCell(strip, tiles, i), ACTION_ROW, i, nav.selected == i,
+                       fui::bitmapFromIcon(i == 0 ? icon_flag_32 : icon_map_pin_32), hubLabel(i));
+    }
+    if (recentCount > 0) {
+      auto heading = screen.theme().bodyText;
+      heading.bold = true;
+      heading.maxLines = 1;
+      const int16_t headingHeight = screen.target().lineHeight(heading.font);
+      const int16_t headingGap = screen.theme().spaceSm;
+      const auto layout = golfui::hubRecentLayout(screen.body(), recentCount, headingHeight, headingGap);
+      screen.target().text(layout.heading, tr(STR_GOLF_RECENT), heading);
+      for (uint8_t i = 0; i < recentCount; ++i) {
+        const int itemIndex = tiles + i;
+        const auto rect = golfui::courseCard(layout.list, i, layout.rowHeight);
+        const auto& card = scratch->recentCards[i];
+        if (layout.compact) {
+          golfui::drawCompactCourseRow(screen, rect, ACTION_ROW, itemIndex, nav.selected == itemIndex, card.name,
+                                       card.detail, card.figure);
+        } else {
+          golfui::drawCourseCard(screen, rect, ACTION_ROW, itemIndex, nav.selected == itemIndex, card.name, card.detail,
+                                 card.figure, card.unit);
+        }
+      }
+      return;
     }
     hubDetail[0] = 0;
-    if (recentCount && nav.selected == 0) {
-      snprintf(hubDetail, sizeof(hubDetail), tr(STR_GOLF_CATALOG_COUNT_FORMAT), recentCount);
-    } else if (nav.selected == (recentCount ? 1 : 0)) {
+    if (nav.selected == 0) {
       snprintf(hubDetail, sizeof(hubDetail), tr(STR_GOLF_ON_CARD_FORMAT), ownerCount);
     } else
       snprintf(hubDetail, sizeof(hubDetail), tr(STR_GOLF_CATALOG_SUMMARY_FORMAT), scratch->catalog.courseCount,
@@ -398,21 +440,22 @@ void GolfCoursePickerActivity::buildScreen(UiScreen& screen) {
   }
   const bool sortVisible = hasSort() && golfui::courseSortVisible(screen.body(), nav.selected, nav.top);
   if (sortVisible) {
-    const auto segment = screen.takeTop(48);
+    const auto segment = screen.takeTop(48, static_cast<int16_t>(metrics.verticalSpacing));
     for (uint8_t i = 0; i < 2; ++i) {
+      const bool active = byRating == (i == 0);
       fui::ButtonProps button{};
       button.label = i ? tr(STR_GOLF_SORT_NAME_LABEL) : tr(STR_GOLF_SORT_RATING_LABEL);
       button.action = ACTION_USER;
       button.value = i;
       button.inputMask = fui::InputTouch;
-      button.state = nav.selected == 0 ? fui::StateSelected : fui::StateNormal;
+      button.state = active ? fui::StateSelected : fui::StateNormal;
       const auto cell = golfui::sortSegmentCell(segment, i);
       button.text = screen.theme().bodyText;
+      button.text.bold = active;
       screen.button(button, cell);
-      if (byRating == (i == 0))
-        screen.target().line({static_cast<int16_t>(cell.x + 20), static_cast<int16_t>(cell.bottom() - 6)},
-                             {static_cast<int16_t>(cell.right() - 20), static_cast<int16_t>(cell.bottom() - 6)}, 2,
-                             fui::Paint::solid(nav.selected == 0 ? fui::Color::White : fui::Color::Black));
+    }
+    if (!mappedInput.hasTouch() && nav.selected == 0) {
+      screen.target().stroke(segment, fui::Paint::solid(fui::Color::Black), 3);
     }
   }
   const auto body = screen.body();
@@ -516,14 +559,13 @@ void GolfCoursePickerActivity::activateIndex(int index) {
   } else if (level == Level::Recent) {
     openInfo(recent[index]);
   } else {
-    if (recentCount && index == 0) {
-      RenderLock lock(*this);
-      enterLevel(Level::Recent);
-    } else if (index == (recentCount ? 1 : 0))
+    if (index == 0)
       openMyCourses();
-    else {
+    else if (hasCatalog && index == 1) {
       RenderLock lock(*this);
       enterLevel(Level::Regions);
+    } else if (index >= hubTileCount() && index - hubTileCount() < recentCount) {
+      openInfo(recent[index - hubTileCount()]);
     }
   }
 }

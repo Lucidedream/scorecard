@@ -28,6 +28,9 @@ void GolfPlayerSelectActivity::onEnter() {
   UiListActivity::onEnter();
   refreshPending.store(true, std::memory_order_release);
   scanPlayers();
+  if (golfPlayerSelectAutoOpens(!loadError, presentMask)) {
+    openPlayer(rowSlots[0], /*finishOnReturn=*/true);
+  }
 }
 
 void GolfPlayerSelectActivity::loop() {
@@ -101,15 +104,11 @@ void GolfPlayerSelectActivity::onRowAction(const fui::ActionEvent& event) {
   UiListActivity::onRowAction(event);
 }
 
-void GolfPlayerSelectActivity::activateIndex(const int index) {
-  app.clearTapFlash();
-  if (!rowIsEnabled(index)) return;
-  const uint8_t slot = rowSlots[index];
-
+bool GolfPlayerSelectActivity::openPlayer(const uint8_t slot, const bool finishOnReturn) {
   auto choice = makeUniqueNoThrow<GolfHistoryChoiceActivity>(renderer, mappedInput, slot, playerNamesSnapshot[slot]);
   if (!choice) {
     LOG_ERR("GOLF", "OOM: history choice activity");
-    return;
+    return false;
   }
 
   {
@@ -117,7 +116,18 @@ void GolfPlayerSelectActivity::activateIndex(const int index) {
     refreshPending.store(true, std::memory_order_release);
     closeRouting();
   }
-  startActivityForResult(std::move(choice), nullptr);
+  if (finishOnReturn) {
+    startActivityForResult(std::move(choice), [this](const ActivityResult&) { finish(); });
+  } else {
+    startActivityForResult(std::move(choice), nullptr);
+  }
+  return true;
+}
+
+void GolfPlayerSelectActivity::activateIndex(const int index) {
+  app.clearTapFlash();
+  if (!rowIsEnabled(index)) return;
+  openPlayer(rowSlots[index], /*finishOnReturn=*/false);
 }
 
 const char* GolfPlayerSelectActivity::headerTitle() const { return tr(STR_GOLF_HISTORY); }

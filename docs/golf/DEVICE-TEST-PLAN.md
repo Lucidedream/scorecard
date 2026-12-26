@@ -31,9 +31,11 @@ These layers are verified by reading only. No test suite can reach them:
    and back to four. The name and White tee must return. Selecting In for Front 9
    swaps the order and changes the first Blue hole from 325 to 400 yd. Start with
    three players and verify the fourth is absent. Also check the cases below.
-   - Try the catalog, My courses and course details. Back from a choice cancels it.
-     Back from setup restores the prior selection. No file is saved before Start.
-     A missing catalog course must show a load error and allow Back.
+   - Try the inline **Recent** list on the Hub (up to 5 most recent courses shown directly
+     under `Recent` without tapping a Recent tile — full cards in portrait, compact rows
+     in landscape for 3–5 courses), plus the catalog, My courses and course details. Back
+     from a choice cancels it. Back from setup restores the prior selection. No file is
+     saved before Start. A missing catalog course must show a load error and allow Back.
    - Test a single nine, three or four nines, one and six tees, missing yardages,
      long names and keyboard cancellation. Check the fixed nine and tee skip focus.
    - In portrait, inverted and both landscape orientations, check the fourth player
@@ -71,15 +73,25 @@ These layers are verified by reading only. No test suite can reach them:
    one `index.csv` row per enabled slot. With three players expect three rows,
    carrying slot/name snapshots and the same group filename. Open the JSON and verify
    exactly four ordered player objects, shared par/SI, and no handicap/net field.
-8. **Player selector, group deletion, and collision.** History and Trends must each open
-   a four-row P1–P4 selector; absent slots stay visible, disabled, and say the translated
-   short *No rounds*. Front Next/Previous skips those rows, touch and Confirm cannot open
-   one, and an all-absent selector still returns with Back. Open either present player's
-   History, delete the group, and return: all group index rows and the one JSON must disappear,
-   the selector must rescan before showing old rows, and any slot whose last round was
-   deleted must now be disabled. Then finish two more rounds and confirm both sequence
-   files remain distinct; the safety suffix must still prevent overwrite if a sequence
-   filename already exists.
+8. **History flow, archived menu, and player/round deletion.** With one player present, opening
+   History must jump straight to **Trends / Stats / Rounds**, and Back must return to Golf
+   Home without bouncing into a 1-row picker. With two or more players present, the player
+   selector lists only present players: **Remove player** removes only that player's index row
+   (preserving the other players' rows and JSON) and updates the selector once that player has
+   no rounds left; **Delete round** on the last remaining player deletes the final index row
+   and JSON file. Check the redesigned UI screens across portrait and landscape:
+   - **Archived round menu (X4 Pro):** 2×2 tiles (**View card**, **Hole by hole**, **Statistics**,
+     **Send to phone**) + bottom icon buttons (**Edit round**, **Delete round** or **Remove player**
+     in multiplayer). Vertical swipe must not leave a tile stuck inverted.
+   - **Edit round menu & Summary:** **Save changes**, **Discard changes**, and **Send to phone**
+     all show icons; Trends and Summary align labels left and values right; long error messages wrap.
+   - **Scorecard & Tee info:** Portrait Scorecard renders vertical holes 1–9 with solid-fill
+     **Front 9 / Back 9** pills and inverted `TOT` bar; landscape renders the horizontal table.
+     Horizontal swipe switches tabs without sticking active state or conflicting with left-edge Back.
+   - **Course picker, Map browser & Statistics:** Active sort option uses solid black fill;
+     History shows big-figure round cards; Map browser hole band shows `›` and opens Tee info;
+     tapping Statistics body does not accidentally close it.
+   - Finish two more rounds and confirm sequence files remain distinct with safety suffix.
 
 ## Tier 2 — the interaction model
 

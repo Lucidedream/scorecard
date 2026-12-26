@@ -41,7 +41,6 @@ class GolfTrendsActivity final : public Activity, protected UiAppHost {
   std::unique_ptr<TrendsStagingScratch> stagingOwner;
   TrendsState* activeState = &residentState;
   TrendsState* stagingState = nullptr;
-  freeink::ui::TableProps tableProps{};
   char cells[MAX_ROWS][3][24]{};
   const uint8_t playerSlot;
   char fallbackName[GolfPlayer::NAME_CAPACITY]{};

@@ -33,10 +33,7 @@ void GolfStatisticsActivity::onEnter() {
 
 void GolfStatisticsActivity::loop() {
   golfui::FooterInput input(mappedInput, {tr(STR_BACK), "", "", ""});
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  const auto chrome = golfui::chromeLayout(renderer, mappedInput, metrics.topPadding);
-  if (input.wasReleased(golfui::FooterAction::Back) || input.wasReleased(golfui::FooterAction::Confirm) ||
-      input.tapIn(chrome.body)) {
+  if (input.wasReleased(golfui::FooterAction::Back) || input.wasReleased(golfui::FooterAction::Confirm)) {
     finish();
   }
 }

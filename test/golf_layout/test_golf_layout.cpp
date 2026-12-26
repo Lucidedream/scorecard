@@ -784,6 +784,62 @@ TEST(GolfScoringTouch, HeaderHoleStripAndMenuTargetsStaySeparateInBothOrientatio
   }
 }
 
+TEST(GolfScoringTouch, PortraitScorecardColumnsTileWidthWithoutOverlap) {
+  EXPECT_EQ(golfui::portraitCardRowCount(9), 11);
+  EXPECT_EQ(golfui::portraitCardRowCount(18), 12);
+  const fui::Rect safe = golfui::inset({0, 0, 480, 800}, BEZEL);
+  const fui::Rect table{safe.x, static_cast<int16_t>(safe.y + 110), safe.width,
+                        static_cast<int16_t>(safe.height - 118)};
+  for (const bool hasPar : {false, true}) {
+    for (uint8_t players = 1; players <= 4; ++players) {
+      const uint8_t cols = static_cast<uint8_t>(1 + (hasPar ? 1 : 0) + players);
+      const fui::Rect row = golfui::evenRow(table, golfui::portraitCardRowCount(18), 1);
+      EXPECT_GE(row.height, FONT_MINIMUM);
+      for (uint8_t c = 0; c < cols; ++c) {
+        const fui::Rect cell = golfui::portraitCardColumn(row, c, hasPar, players);
+        EXPECT_TRUE(inside(row, cell));
+        EXPECT_GE(cell.width, 36);
+        if (c > 0) {
+          const fui::Rect prev = golfui::portraitCardColumn(row, static_cast<uint8_t>(c - 1), hasPar, players);
+          EXPECT_FALSE(overlaps(prev, cell));
+          EXPECT_EQ(cell.x, prev.right());
+        }
+      }
+      EXPECT_EQ(golfui::portraitCardColumn(row, static_cast<uint8_t>(cols - 1), hasPar, players).right(), row.right());
+      EXPECT_TRUE(golfui::portraitCardColumn(row, cols, hasPar, players).empty());
+    }
+  }
+}
+
+TEST(GolfBlocks, HubRecentLayoutFitsAllFiveInPortraitAndCompactsInLandscape) {
+  const fui::Rect portraitBody{20, 190, 440, 592};
+  const auto portrait = golfui::hubRecentLayout(portraitBody, 5, 26, 6);
+  EXPECT_FALSE(portrait.compact);
+  EXPECT_EQ(portrait.rowHeight, 104);
+  EXPECT_TRUE(inside(portraitBody, portrait.heading));
+  EXPECT_LE(golfui::courseCard(portrait.list, 4, portrait.rowHeight).bottom(), portraitBody.bottom());
+
+  const fui::Rect x4PortraitBody{20, 190, 440, 544};
+  const auto x4Portrait = golfui::hubRecentLayout(x4PortraitBody, 5, 26, 6);
+  EXPECT_FALSE(x4Portrait.compact);
+  EXPECT_GE(x4Portrait.rowHeight, golfui::GOLF_COMPACT_COURSE_CARD_MIN_HEIGHT);
+  EXPECT_LE(golfui::courseCard(x4Portrait.list, 4, x4Portrait.rowHeight).bottom(), x4PortraitBody.bottom());
+
+  const fui::Rect landscapeBody{20, 190, 760, 272};
+  const auto landscapeTwo = golfui::hubRecentLayout(landscapeBody, 2, 24, 4);
+  EXPECT_FALSE(landscapeTwo.compact);
+  EXPECT_EQ(landscapeTwo.rowHeight, 104);
+
+  const auto landscapeFive = golfui::hubRecentLayout(landscapeBody, 5, 24, 4);
+  EXPECT_TRUE(landscapeFive.compact);
+  EXPECT_GE(landscapeFive.rowHeight, 36);
+  EXPECT_LE(golfui::courseCard(landscapeFive.list, 4, landscapeFive.rowHeight).bottom(), landscapeBody.bottom());
+
+  const auto empty = golfui::hubRecentLayout(portraitBody, 0, 26, 6);
+  EXPECT_EQ(empty.rowHeight, 0);
+  EXPECT_TRUE(empty.list.empty());
+}
+
 TEST(GolfFairwayLayout, PromptFooterAlwaysOffersSkipDoneHitMissed) {
   constexpr auto labels = golfui::fairwayPromptFooterLabels("Skip", "Done", "Hit", "Missed");
   static_assert(labels.previous[0] == 'H' && labels.next[0] == 'M');

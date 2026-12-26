@@ -30,7 +30,7 @@ class GolfRoundSummaryActivity final : public Activity, protected UiAppHost {
   char archiveFilename[GOLF_ROUND_FILENAME_BUFFER_SIZE]{};
   bool exportFailed = false;
   char playerLabel[GOLF_PLAYER_LABEL_CAPACITY]{};
-  freeink::ui::TableProps tableProps{};
+  freeink::ui::ButtonProps sendProps{};
   char cells[8][2][20]{};
 
   static void screenTrampoline(UiScreen& screen, void* user);

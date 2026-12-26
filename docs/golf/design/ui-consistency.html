@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scorecard · UI Consistency Preview</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f4f1;color:#16251d;font:16px/1.5 system-ui,sans-serif}
+main{display:grid;grid-template-columns:minmax(320px,480px) minmax(290px,380px);gap:clamp(24px,5vw,72px);max-width:1020px;margin:auto;padding:28px}
+article{align-self:start;padding-top:8px}
+small{letter-spacing:.15em;font-weight:700;color:#216349}
+h1{font-size:36px;line-height:1.12;letter-spacing:-.03em;margin:10px 0 14px}
+p{margin:8px 0 16px;color:#48584f}
+button,select{font:inherit;color:inherit;background:white;border:0;cursor:pointer;padding:0}
+button:focus-visible,select:focus-visible{outline:3px dashed currentColor;outline-offset:-4px}
+.nav-list{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 16px}
+.nav-list button{border:1px solid #819889;border-radius:7px;padding:7px 11px;font-size:14px;background:white}
+.nav-list button.cur{background:#16251d;color:white;border-color:#16251d;font-weight:600}
+.toggle-row{display:flex;gap:8px;margin:10px 0 16px}
+.toggle-row button{border:1px solid #819889;border-radius:7px;padding:6px 12px;font-size:14px}
+.toggle-row button.cur{background:#216349;color:white;border-color:#216349;font-weight:600}
+#notes{border-top:1px solid #c3d2c7;padding-top:12px;font-size:14px;color:#2a3c32;min-height:92px}
+#notes li{margin:4px 0}
+#status{margin-top:12px;padding:10px 12px;background:#e5efe8;border-radius:7px;font-size:14px;color:#1b4d34;font-weight:600}
+
+#screen{background:white;outline:1px solid #9baaa0;box-shadow:0 10px 32px #13281812;color:black;font:clamp(16px,4vw,20px)/1.25 Arial,sans-serif;height:800px;display:flex;flex-direction:column;padding:0 18px 18px;position:relative;overflow:hidden}
+.hdr{height:56px;border-bottom:2px solid black;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0}
+.hdr-title{font-weight:normal;font-size:1.05em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hdr-right{display:flex;align-items:center;gap:8px;font-size:.82em;flex-shrink:0}
+.bat{display:inline-block;border:2px solid black;padding:2px;width:24px;height:13px;position:relative}
+.bat:after{content:"";position:absolute;right:-5px;top:2px;height:5px;width:3px;background:black}
+.bat:before{content:"";display:block;width:82%;background:black;height:100%}
+.body{flex:1;display:flex;flex-direction:column;padding-top:12px;min-height:0}
+.ctx{text-align:center;font-size:.9em;margin-bottom:12px}
+
+.tile-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;flex:1;min-height:0}
+.tile-grid.three{grid-template-columns:1fr 1fr;grid-auto-rows:1fr}
+.tile-grid.three .span2{grid-column:span 2}
+.tile{border:2px solid black;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:14px;text-align:center;font-weight:bold;background:white;color:black}
+.tile.sel,.act.sel,.pill.sel{background:black;color:white}
+.tile svg,.act svg{width:30px;height:30px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.act svg{width:22px;height:22px}
+.act-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px;flex-shrink:0}
+.act{border:2px solid black;min-height:66px;display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 10px;font-weight:bold;font-size:.86em}
+.act.full{width:100%;margin-top:auto}
+
+.old-list{display:flex;flex-direction:column;flex:1}
+.old-row{display:flex;justify-content:space-between;align-items:center;padding:16px 8px;border-bottom:1px solid black;font-size:1em;text-align:left}
+.old-row.sel{background:black;color:white;font-weight:bold}
+.old-info{border-top:2px solid black;padding:12px 8px;font-size:.82em;line-height:1.5;margin-top:auto}
+
+.card-list{display:flex;flex-direction:column;gap:10px;flex:1}
+.card{border:2px solid black;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;min-height:94px}
+.card.sel{background:black;color:white}
+.card-main{min-width:0;flex:1}
+.card-name{font-weight:bold;font-size:1.05em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-sub{font-size:.82em;margin-top:6px;opacity:.85}
+.card-fig{text-align:right;flex-shrink:0;min-width:84px}
+.card-num{font-weight:900;font-size:1.9em;line-height:1;letter-spacing:-.04em}
+.card-unit{font-size:.78em;margin-top:4px;font-weight:bold}
+
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:0;border:2px solid black;margin-bottom:12px;flex-shrink:0}
+.pill{height:48px;font-weight:bold;font-size:.92em;position:relative}
+.pill+.pill{border-left:2px solid black}
+.old-seg .pill{background:black;color:white}
+.old-seg .pill.under:after{content:"";position:absolute;left:22px;right:22px;bottom:6px;height:2px;background:white}
+
+.tabs{display:grid;grid-template-columns:1fr 1fr;border-bottom:2px solid black;margin-bottom:10px;flex-shrink:0}
+.tab{height:42px;font-size:.88em;font-weight:bold;border-bottom:4px solid transparent}
+.tab.sel{border-bottom-color:black}
+.swipe-hint{text-align:center;font-size:.76em;padding:6px 0;color:#333}
+
+.stat-table{flex:1;display:flex;flex-direction:column}
+.srow{display:grid;grid-template-columns:1fr auto 74px;align-items:center;border-bottom:1px solid black;flex:1;padding:0 6px}
+.srow.two{grid-template-columns:1fr auto}
+.srow.bold{font-weight:bold}
+.srow .val{font-weight:bold;font-size:1.1em;text-align:right}
+.srow .pct{font-size:.86em;font-weight:bold;text-align:right}
+.old-table .srow{grid-template-columns:1fr 1fr 1fr;text-align:center}
+.old-table .srow.two{grid-template-columns:1fr 1fr}
+.old-table .srow .val,.old-table .srow .pct{text-align:center;font-weight:normal;font-size:1em}
+.old-table .srow.bold .val{font-weight:bold}
+
+.hole-band{height:84px;border-bottom:2px solid black;display:flex;align-items:center;justify-content:space-between;padding:6px 4px;width:100%;text-align:left;flex-shrink:0}
+.hole-left{display:flex;flex-direction:column}
+.hole-lbl{font-size:.78em;font-weight:bold}
+.hole-num{font-size:2.3em;font-weight:900;line-height:1}
+.hole-right{display:flex;align-items:center;gap:10px;text-align:right}
+.map-box{flex:1;margin-top:14px;border:1px solid #bbb;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#333;font-size:.92em;background:#fafafa}
+.card-tbl{width:100%;border-collapse:collapse;font-size:.76em;flex:1}
+.card-tbl th,.card-tbl td{border:1px solid black;text-align:center;padding:8px 2px}
+.card-tbl th{background:#efefef;font-weight:bold}
+.card-tbl td:first-child,.card-tbl th:first-child{text-align:left;padding-left:6px;font-weight:bold;width:22%}
+.vcard{flex:1;display:flex;flex-direction:column}
+.vrow{display:grid;align-items:center;border-bottom:1px solid #bbb;flex:1;padding:0 8px;font-size:.95em}
+.vrow.vhdr{border-bottom:2px solid black;font-size:.8em;font-weight:bold;flex:.75}
+.vrow.vsum{border-top:2px solid black;border-bottom:1px solid black;font-weight:bold;background:#f4f4f4}
+.vrow.vtot{border-bottom:0;font-weight:bold;background:black;color:white}
+.vrow span{text-align:right}
+.vrow span:first-child{text-align:left;font-weight:bold}
+.vrow .par-col{text-align:center;opacity:.75}
+.vrow .sc{font-weight:bold;font-size:1.08em}
+.vrow .mk{font-size:.68em;font-weight:bold;margin-left:3px;vertical-align:top}
+.vbar{display:flex;justify-content:center;gap:8px;margin-top:8px;flex-shrink:0}
+.vbar button{border:1px solid black;padding:4px 10px;font-size:.78em}
+.vbar button.cur{background:black;color:white;font-weight:bold}
+.chip-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;height:112px;margin-bottom:14px}
+.detail-box{border:2px solid black;padding:16px;font-size:.92em}
+.detail-box b{display:block;margin-bottom:8px;font-size:1.05em}
+@media(max-width:780px){main{grid-template-columns:1fr;padding:12px;max-width:504px}#screen{height:740px}}
+</style>
+<main>
+<section id="screen" aria-label="Scorecard UI preview"></section>
+<article>
+  <small>SCORECARD &nbsp; / &nbsp; UI CONSISTENCY</small>
+  <h1>Unified Golf UI</h1>
+  <p>Compare the current screens against the proposed unified design. Scoring and New round stay untouched.</p>
+  <div class="toggle-row" role="group" aria-label="Version">
+    <button id="btn-after" class="cur">Proposed (After)</button>
+    <button id="btn-before">Current (Before)</button>
+  </div>
+  <div class="nav-list" id="tabs"></div>
+  <ul id="notes"></ul>
+  <div id="status" role="status">Tap controls inside the X4 Pro frame to test the flow.</div>
+  <p><a href="ui-consistency-plan.md">Read the full implementation plan</a></p>
+</article>
+</main>
+<script>
+const ICONS={
+  table:'<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>',
+  list:'<svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
+  chart:'<svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></svg>',
+  phone:'<svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>',
+  edit:'<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>',
+  trash:'<svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>',
+  check:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>',
+  x:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/></svg>',
+  map:'<svg viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></svg>',
+  bulb:'<svg viewBox="0 0 24 24"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>',
+  trend:'<svg viewBox="0 0 24 24"><path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></svg>',
+  chev:'<svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>'
+};
+
+const SCREENS=[
+  {id:'arch-menu',name:'Archived Menu',notes:[
+    'Replaces plain ">" text list with 2×2 icon tiles matching live Round Menu.',
+    'Fixes row label: "View card" instead of "Scorecard".',
+    'Edit round and Delete round get icons and stay separated at the bottom.'
+  ]},
+  {id:'edit-menu',name:'Edit Round Menu',notes:[
+    'Adds check & X icons to Save changes and Discard changes.',
+    'Matches Finish round and Abandon round from live play.'
+  ]},
+  {id:'history',name:'History & Solo Skip',notes:[
+    'Solo golfers skip the 1-row Player Select list and go straight to History.',
+    'Rounds list upgrades to big-figure cards matching the Course Picker.'
+  ]},
+  {id:'trends',name:'Trends & Summary',notes:[
+    'Labels move from centered to left-aligned; figures and % right-align.',
+    'Matches GolfStatisticsActivity and GolfCareerStatsActivity.',
+    'Round Summary Send button gains smartphone icon and bold styling.'
+  ]},
+  {id:'picker',name:'Course List',notes:[
+    'Sort toggle fills only the active option in solid black (matching New Round).',
+    'Clean spacing above the course cards; no dual-black highlight.'
+  ]},
+  {id:'map',name:'Course Map',notes:[
+    'Full-screen hole map stays clean and uncluttered.',
+    'Subtle › chevron on the hole band signals that tapping it opens Tee info.'
+  ]},
+  {id:'card',name:'Scorecard Tabs',notes:[
+    'Portrait stacks holes 1–9 vertically with clean horizontal rules (no 12-column grid clutter).',
+    'Solid-fill Front 9 / Back 9 toggle matches New Round and Course List, plus left/right swipe.',
+    'Landscape (800 px wide) keeps the classic horizontal 9-hole table.'
+  ]}
+];
+
+let mode='after', cur='arch-menu', sortRating=true, cardTab=0, cardPlayers=2, mapHole=1, histView='rounds';
+const screenEl=document.querySelector('#screen'), notesEl=document.querySelector('#notes'), statusEl=document.querySelector('#status');
+const say=t=>statusEl.textContent=t;
+const hdr=(t,r='')=>`<div class="hdr"><span class="hdr-title">${t}</span><span class="hdr-right">${r?`<span>${r}</span>`:''}<span>82%</span><i class="bat"></i></span></div>`;
+
+function render(){
+  document.querySelector('#btn-after').className=mode==='after'?'cur':'';
+  document.querySelector('#btn-before').className=mode==='before'?'cur':'';
+  const tabs=document.querySelector('#tabs');
+  tabs.innerHTML=SCREENS.map(s=>`<button class="${s.id===cur?'cur':''}" onclick="cur='${s.id}';render()">${s.name}</button>`).join('');
+  notesEl.innerHTML=SCREENS.find(s=>s.id===cur).notes.map(n=>`<li>${n}</li>`).join('');
+
+  if(cur==='arch-menu'){
+    if(mode==='before'){
+      screenEl.innerHTML=hdr('Sanyang Golf Club','81 (+9)')+`<div class="body"><div class="old-list">
+        ${['Scorecard','Hole by hole','Edit round','Statistics','Send to phone','Delete round'].map((l,i)=>
+          `<button class="old-row ${i===0?'sel':''}" onclick="say('Opened: ${l}')"><span>${l}</span><span>&gt;</span></button>`).join('')}
+        <div class="old-info">P1 Noah<br>18 holes · Blue tees</div></div></div>`;
+    } else {
+      screenEl.innerHTML=hdr('Sanyang Golf Club','81 (+9)')+`<div class="body">
+        <div class="ctx">P1 Noah · 18 holes · Blue tees</div>
+        <div class="tile-grid">
+          <button class="tile sel" onclick="say('Opened: View card')">${ICONS.table}<span>View card</span></button>
+          <button class="tile" onclick="say('Opened: Hole by hole')">${ICONS.list}<span>Hole by hole</span></button>
+          <button class="tile" onclick="say('Opened: Statistics')">${ICONS.chart}<span>Statistics</span></button>
+          <button class="tile" onclick="say('Opened: Send to phone')">${ICONS.phone}<span>Send to phone</span></button>
+        </div>
+        <div class="act-row">
+          <button class="act" onclick="say('Opens scoring in Edit mode')">${ICONS.edit}<span>Edit round</span></button>
+          <button class="act" onclick="say('Confirmation: Delete round?')">${ICONS.trash}<span>Delete round</span></button>
+        </div></div>`;
+    }
+  } else if(cur==='edit-menu'){
+    const icons=mode==='after';
+    screenEl.innerHTML=hdr('Edit round')+`<div class="body">
+      <div class="ctx">Hole 7 · P1 Noah</div>
+      <div class="tile-grid three">
+        <button class="tile sel" onclick="say('Opened: View card')">${ICONS.table}<span>View card</span></button>
+        <button class="tile" onclick="say('Opened: Hole map')">${ICONS.map}<span>Hole map</span></button>
+        <button class="tile span2" onclick="say('Opened: Tips')">${ICONS.bulb}<span>Tips</span></button>
+      </div>
+      <div class="act-row">
+        <button class="act" onclick="say('Confirmation: Save changes?')">${icons?ICONS.check:''}<span>Save changes</span></button>
+        <button class="act" onclick="say('Confirmation: Discard changes?')">${icons?ICONS.x:''}<span>Discard changes</span></button>
+      </div></div>`;
+  } else if(cur==='history'){
+    if(mode==='before'){
+      screenEl.innerHTML=hdr('History','P1 Noah')+`<div class="body">
+        <div class="ctx" style="font-size:.8em;border:1px dashed #666;padding:6px">Before: Solo golfer first passed a 1-row "P1 Noah" picker screen</div>
+        <div class="old-list">
+          ${[['Sanyang Golf Club','2026-12-20','81  +9'],['MoganShan Gowin','2026-12-12','84  +12'],['Sanyang Golf Club','2026-11-29','79  +7'],['Pebble Beach','2026-11-15','86  +14']].map(([c,d,s],i)=>
+            `<button class="old-row ${i===0?'sel':''}" onclick="say('Opened round: ${c}')"><span><b>${c}</b><br><small style="color:inherit;letter-spacing:0;font-weight:normal">${d}</small></span><span>${s}</span></button>`).join('')}
+        </div></div>`;
+    } else {
+      const rounds=[['Sanyang Golf Club','2026-12-20 · Blue · 18 holes','81','+9'],['MoganShan Gowin','2026-12-12 · Blue · 18 holes','84','+12'],['Sanyang Golf Club','2026-11-29 · Blue · 18 holes','79','+7'],['Pebble Beach','2026-11-15 · Blue · 18 holes','86','+14']];
+      screenEl.innerHTML=hdr(histView==='hub'?'P1 Noah':'History',histView==='hub'?'':'P1 Noah')+`<div class="body">
+        ${histView==='hub'?`<div class="chip-row">
+          <button class="tile" onclick="cur='trends';render();say('Opened Trends')">${ICONS.trend}<span>Trends</span></button>
+          <button class="tile" onclick="say('Opened Career Stats')">${ICONS.chart}<span>Stats</span></button>
+          <button class="tile sel" onclick="histView='rounds';render();say('Opened Rounds cards')">${ICONS.list}<span>Rounds</span></button>
+        </div><div class="detail-box"><b>Rounds</b>12 rounds recorded. Solo golfers land straight here (skipping the 1-row player picker).</div>`
+        :`<div class="card-list">${rounds.map(([c,d,s,tp],i)=>
+          `<button class="card ${i===0?'sel':''}" onclick="cur='arch-menu';render();say('Opened archived menu for ${c}')">
+            <div class="card-main"><div class="card-name">${c}</div><div class="card-sub">${d}</div></div>
+            <div class="card-fig"><div class="card-num">${s}</div><div class="card-unit">${tp}</div></div>
+          </button>`).join('')}</div>
+          <div style="text-align:center;margin-top:8px"><button style="border:1px solid black;padding:4px 10px;font-size:.8em" onclick="histView='hub';render()">Preview solo History hub</button></div>`}
+      </div>`;
+    }
+  } else if(cur==='trends'){
+    const rows=[['Scoring average','82.4',''],['Average to par','+10.4',''],['Best / worst','79 / 86',''],['Putts per round','33.2',''],['Long game','32.1','39.0%'],['Short game','15.0','18.2%'],['Putting','33.2','40.3%'],['Penalties','2.1','2.5%'],['Fairways in reg','','57.1%'],['Greens in reg','','33.3%']];
+    screenEl.innerHTML=hdr('Trends','P1 Noah')+`<div class="body">
+      <div class="ctx">Average over 12 rounds</div>
+      <div class="stat-table ${mode==='before'?'old-table':''}">
+        ${rows.map(([l,v,p],i)=>`<div class="srow ${i===0?'bold':''}"><span>${l}</span><span class="val">${v}</span><span class="pct">${p}</span></div>`).join('')}
+      </div>
+      <div class="ctx" style="margin:8px 0 0;font-size:.78em">Complete 18-hole rounds only</div>
+      ${mode==='after'?`<div style="margin-top:10px"><button class="act full" onclick="say('Summary screen Send button also gets smartphone icon + bold text')">${ICONS.phone}<span>Send to phone (Summary preview)</span></button></div>`:''}
+    </div>`;
+  } else if(cur==='picker'){
+    const byR=[['Sanyang Golf Club','18 holes · Par 72 · Maps','4.6','128 reviews'],['MoganShan Gowin','18 holes · Par 72 · Maps','4.5','94 reviews'],['West Lake Int\'l','18 holes · Par 72 · Maps','4.4','215 reviews'],['Nine Dragons Hill','27 holes · Par 72 · Maps','4.3','64 reviews'],['Fuchun Resort','18 holes · Par 72 · Maps','4.2','88 reviews']];
+    const courses=sortRating?byR:[...byR].sort((a,b)=>a[0].localeCompare(b[0]));
+    screenEl.innerHTML=hdr('Zhejiang')+`<div class="body">
+      <div class="seg ${mode==='before'?'old-seg':''}">
+        <button class="pill ${mode==='after'?(sortRating?'sel':''):(sortRating?'under':'')}" onclick="sortRating=true;render();say('Sorted by rating')">By rating</button>
+        <button class="pill ${mode==='after'?(!sortRating?'sel':''):(!sortRating?'under':'')}" onclick="sortRating=false;render();say('Sorted by name')">By name</button>
+      </div>
+      <div class="card-list">
+        ${courses.map(([n,d,f,u])=>`<button class="card" onclick="say('Selected ${n.replace("'","\\'")}')"><div class="card-main"><div class="card-name">${n}</div><div class="card-sub">${d}</div></div><div class="card-fig"><div class="card-num">${f}</div><div class="card-unit">${u}</div></div></button>`).join('')}
+      </div>
+    </div>`;
+  } else if(cur==='map'){
+    const holes=[[1,4,'325','310'],[2,5,'510','470'],[3,3,'144','122']];
+    const [h,p,b,w]=holes[(mapHole-1)%holes.length];
+    screenEl.innerHTML=hdr('Sanyang Golf Club')+`<div class="body">
+      <button class="hole-band" onclick="say('Opened Tee Info for Sanyang Golf Club')">
+        <div class="hole-left"><span class="hole-lbl">OUT</span><span class="hole-num">${h}</span></div>
+        <div class="hole-right"><div><b>PAR ${p}</b><br><span style="font-size:.82em">Blue ${b} YD · White ${w} YD</span></div>${mode==='after'?ICONS.chev:''}</div>
+      </button>
+      <div class="map-box">
+        <svg width="110" height="260" viewBox="0 0 110 260" stroke="#222" fill="none" stroke-width="2">
+          <ellipse cx="55" cy="34" rx="26" ry="18" fill="#e6e6e6"/>
+          <circle cx="55" cy="34" r="3" fill="black"/>
+          <path d="M55 235 C42 180, 68 120, 55 52" stroke-dasharray="5 5"/>
+          <ellipse cx="55" cy="145" rx="34" ry="72"/>
+          <ellipse cx="26" cy="54" rx="10" ry="7" fill="#fff"/>
+          <rect x="44" y="232" width="22" height="10" fill="black"/>
+        </svg>
+        <div>Hole ${h} map image</div>
+        <div style="display:flex;gap:10px;margin-top:6px">
+          <button style="border:1px solid black;padding:5px 12px;font-size:.82em" onclick="mapHole=mapHole>1?mapHole-1:3;render();say('Swiped right → Hole '+mapHole)">← Prev hole</button>
+          <button style="border:1px solid black;padding:5px 12px;font-size:.82em" onclick="mapHole=mapHole<3?mapHole+1:1;render();say('Swiped left → Hole '+mapHole)">Next hole →</button>
+        </div>
+      </div>
+    </div>`;
+  } else if(cur==='card'){
+    const front=cardTab===0;
+    const nums=front?[1,2,3,4,5,6,7,8,9]:[10,11,12,13,14,15,16,17,18];
+    const pars=front?[4,5,3,4,5,3,4,4,4]:[4,4,5,3,4,4,4,3,5];
+    const players=[
+      {name:'Noah',s:front?[5,5,4,4,6,3,5,4,5]:[4,5,5,4,4,5,4,3,6],tot:81,tp:'+9',m:front?{4:'H'}:{8:'OB'}},
+      {name:'Alex',s:front?[4,6,3,5,5,4,5,5,4]:[5,4,6,3,5,4,5,4,5],tot:82,tp:'+10',m:{}},
+      {name:'P3',s:front?[5,5,4,5,6,4,4,5,5]:[5,5,5,4,5,5,5,4,6],tot:87,tp:'+15',m:{}},
+      {name:'P4',s:front?[4,5,3,4,5,3,4,4,5]:[4,4,5,3,5,4,4,3,5],tot:74,tp:'+2',m:{}}
+    ].slice(0,cardPlayers);
+    const sum=a=>a.reduce((x,y)=>x+y,0);
+    if(mode==='before'){
+      screenEl.innerHTML=hdr('Sanyang Golf Club')+`<div class="body">
+        <div class="tabs">
+          <button class="tab ${front?'sel':''}" onclick="cardTab=0;render()">Front 9</button>
+          <button class="tab ${!front?'sel':''}" onclick="cardTab=1;render()">Back 9</button>
+        </div>
+        <table class="card-tbl">
+          <tr><th>HOLE</th>${nums.map(n=>`<th>${n}</th>`).join('')}<th>${front?'OUT':'IN'}</th><th>TOT</th></tr>
+          <tr><td>PAR</td>${pars.map(n=>`<td>${n}</td>`).join('')}<td>${sum(pars)}</td><td>72</td></tr>
+          ${players.map((p,i)=>`<tr><td>P${i+1} ${p.name}</td>${p.s.map(v=>`<td>${v}</td>`).join('')}<td><b>${sum(p.s)}</b></td><td><b>${p.tot}</b></td></tr>`).join('')}
+        </table>
+        <div class="swipe-hint">Before: 12 narrow boxed columns in portrait; horizontal swipe ignored</div>
+      </div>`;
+    } else {
+      const cols=`54px 48px repeat(${players.length},1fr)`;
+      screenEl.innerHTML=hdr('Sanyang Golf Club')+`<div class="body">
+        <div class="seg">
+          <button class="pill ${front?'sel':''}" onclick="cardTab=0;render();say('Front 9 (or swipe right)')">Front 9</button>
+          <button class="pill ${!front?'sel':''}" onclick="cardTab=1;render();say('Back 9 (or swipe left)')">Back 9</button>
+        </div>
+        <div class="vcard">
+          <div class="vrow vhdr" style="grid-template-columns:${cols}"><span>Hole</span><span class="par-col">Par</span>${players.map(p=>`<span>${p.name}</span>`).join('')}</div>
+          ${nums.map((n,idx)=>`<div class="vrow" style="grid-template-columns:${cols}"><span>${n}</span><span class="par-col">${pars[idx]}</span>${players.map(p=>`<span class="sc">${p.s[idx]}${p.m[idx]?`<sup class="mk">${p.m[idx]}</sup>`:''}</span>`).join('')}</div>`).join('')}
+          <div class="vrow vsum" style="grid-template-columns:${cols}"><span>${front?'OUT':'IN'}</span><span class="par-col">${sum(pars)}</span>${players.map(p=>`<span>${sum(p.s)}</span>`).join('')}</div>
+          <div class="vrow vtot" style="grid-template-columns:${cols}"><span>TOT</span><span class="par-col">72</span>${players.map(p=>`<span>${p.tot}${players.length<=2?` (${p.tp})`:''}</span>`).join('')}</div>
+        </div>
+        <div class="vbar">
+          ${[1,2,4].map(n=>`<button class="${cardPlayers===n?'cur':''}" onclick="cardPlayers=${n};render();say('Previewing ${n} player${n>1?'s':''}')">${n}P</button>`).join('')}
+          <button onclick="cardTab=1-cardTab;render();say('Swiped to '+(cardTab?'Back 9':'Front 9'))">← Swipe →</button>
+        </div>
+      </div>`;
+    }
+  }
+}
+
+document.querySelector('#btn-after').onclick=()=>{mode='after';render()};
+document.querySelector('#btn-before').onclick=()=>{mode='before';render()};
+render();
+</script></html>

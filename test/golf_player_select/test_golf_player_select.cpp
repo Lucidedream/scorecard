@@ -46,3 +46,12 @@ TEST(GolfPlayerSelectPolicy, DistinguishesEmptyFromLoadFailure) {
   EXPECT_EQ(golfPlayerSelectState(true, 1), GolfPlayerSelectState::Ready);
   EXPECT_EQ(golfPlayerSelectState(false, 1), GolfPlayerSelectState::LoadError);
 }
+
+TEST(GolfPlayerSelectPolicy, AutoOpensOnlyForSingleLoadedPlayer) {
+  EXPECT_FALSE(golfPlayerSelectAutoOpens(true, 0));
+  EXPECT_FALSE(golfPlayerSelectAutoOpens(false, 1));
+  EXPECT_TRUE(golfPlayerSelectAutoOpens(true, static_cast<uint8_t>(1U << 0)));
+  EXPECT_TRUE(golfPlayerSelectAutoOpens(true, static_cast<uint8_t>(1U << 2)));
+  EXPECT_FALSE(golfPlayerSelectAutoOpens(true, static_cast<uint8_t>((1U << 0) | (1U << 1))));
+  EXPECT_FALSE(golfPlayerSelectAutoOpens(true, 0x0F));
+}
