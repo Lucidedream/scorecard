@@ -201,6 +201,41 @@ TEST(GolfCareerStats, BogeyFreeRunBreaksOnBogey) {
   EXPECT_EQ(filled.longestBogeyFreeRun, 6u);
 }
 
+TEST(GolfCareerStats, ParFreeRoundSetsNoBogeyFreeRun) {
+  GolfRound parFree = makeRound("ParFree");
+  for (uint8_t hole = 0; hole < 18; ++hole) {
+    parFree.par[hole] = 0;
+    playHole(parFree, hole, 4);
+  }
+  GolfCareerTally tally{};
+  golfFoldCareerRound(parFree, 0, tally);
+  EXPECT_EQ(tally.longestBogeyFreeRun, 0u);
+
+  GolfRound withPar = makeRound("WithPar");
+  for (uint8_t hole = 0; hole < 3; ++hole) playHole(withPar, hole, 4);
+  fillMissing(withPar, 4, 5);
+  golfFoldCareerRound(withPar, 0, tally);
+  golfFoldCareerRound(parFree, 0, tally);
+  EXPECT_EQ(tally.longestBogeyFreeRun, 3u);
+}
+
+TEST(GolfCareerStats, RoundWithoutPuttsNeverChangesFewestPutts) {
+  const auto roundWithPutts = [](const uint8_t total) {
+    GolfRound round = makeRound();
+    for (uint8_t hole = 0; hole < 18; ++hole) {
+      const uint8_t putts = total / 18 + (hole < total % 18 ? 1 : 0);
+      playHole(round, hole, 5, putts);
+    }
+    return round;
+  };
+  const uint8_t orders[][3] = {{28, 0, 34}, {0, 28, 34}, {28, 34, 0}};
+  for (const auto& order : orders) {
+    GolfCareerTally tally{};
+    for (const uint8_t total : order) golfFoldCareerRound(roundWithPutts(total), 0, tally);
+    EXPECT_EQ(tally.fewestPutts, 28u);
+  }
+}
+
 TEST(GolfCareerStats, MostParsKeepsTheMax) {
   GolfCareerTally tally{};
 

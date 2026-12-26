@@ -25,6 +25,7 @@ class GolfRoundSummaryActivity final : public Activity, protected UiAppHost {
 
  private:
   void sendRound();
+  void openRecap();
   GolfHistoryEntry entry{};
   bool returnToGolfHome = false;
   char archiveFilename[GOLF_ROUND_FILENAME_BUFFER_SIZE]{};

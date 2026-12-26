@@ -80,11 +80,24 @@ These layers are verified by reading only. No test suite can reach them:
    (preserving the other players' rows and JSON) and updates the selector once that player has
    no rounds left; **Delete round** on the last remaining player deletes the final index row
    and JSON file. Check the redesigned UI screens across portrait and landscape:
-   - **Archived round menu (X4 Pro):** 2×2 tiles (**View card**, **Hole by hole**, **Statistics**,
-     **Send to phone**) + bottom icon buttons (**Edit round**, **Delete round** or **Remove player**
-     in multiplayer). Vertical swipe must not leave a tile stuck inverted.
+   - **Archived round menu (X4 Pro):** six tiles (**View card**, **Hole by hole**,
+     **Statistics**, **Recap**, **Side games**, **Send to phone**; 2 columns in portrait, 3 in
+     landscape, all labels visible) + bottom icon buttons (**Edit round**, **Delete round** or
+     **Remove player** in multiplayer). Vertical swipe must not leave a tile stuck inverted.
+     On the X4 the list has the same eight actions, all on one screen.
    - **Edit round menu & Summary:** **Save changes**, **Discard changes**, and **Send to phone**
      all show icons; Trends and Summary align labels left and values right; long error messages wrap.
+     After finishing a round, **Send to phone** and **Recap** share the bottom bar with both
+     labels readable in portrait; on the X4 the rightmost front button opens Recap.
+   - **Recap:** left labels, bold right values, inverted section headers; portrait is one
+     column and landscape two, with all rows, the name pills and **Side games** visible.
+     With two or more players, tap each pill and swipe both ways: "Reading rounds…" shows,
+     then that player's rows; tapping the active pill does nothing and nothing stays
+     inverted. The X4 has no pills and uses the Previous/Next footer. With one player,
+     there are no pills or Previous/Next.
+   - **Side games:** flat table with left names and right bold values, no boxed grid, in both
+     orientations. In a group round, leave one player without a score on a finished hole and
+     check that the hole still counts for skins and the others can win it.
    - **Scorecard & Tee info:** Portrait Scorecard renders vertical holes 1–9 with solid-fill
      **Front 9 / Back 9** pills and inverted `TOT` bar; landscape renders the horizontal table.
      Horizontal swipe switches tabs without sticking active state or conflicting with left-edge Back.

@@ -418,8 +418,12 @@ constexpr fui::Rect evenRow(const fui::Rect rect, const uint8_t count, const uin
 
 // The last two actions change round state and stay separate from the tool tiles.
 constexpr fui::Rect roundMenuCell(fui::Rect body, const uint8_t count, const uint8_t index, const int16_t gap) {
-  if ((count != 5 && count != 6) || index >= count) return {};
-  const auto tools = count - 2;
+  if (count < 5 || count > 8 || index >= count) return {};
+  const int tools = count - 2;
+  // Five or six tiles would need a third row in two columns, which is too short
+  // for a label in landscape, so a wide body takes three columns.
+  const int columns = tools > 4 && body.width > body.height ? 3 : 2;
+  const int rows = (tools + columns - 1) / columns;
   const int16_t actionHeight = clampValue(body.height / 5, 56, 80);
   if (index >= tools) {
     body.y += body.height - actionHeight;
@@ -427,8 +431,10 @@ constexpr fui::Rect roundMenuCell(fui::Rect body, const uint8_t count, const uin
     return inset(tileCell(body, 2, index - tools), {0, gap, 0, gap});
   }
   body.height -= actionHeight + 2 * gap;
-  const auto row = evenRow(body, 2, index / 2);
-  const auto cell = tools == 3 && index == 2 ? row : tileCell(row, 2, index % 2);
+  const int rowIndex = index / columns;
+  // A short last row shares its width between the tiles it has.
+  const int inRow = rowIndex == rows - 1 ? tools - rowIndex * columns : columns;
+  const auto cell = tileCell(evenRow(body, rows, rowIndex), inRow, index % columns);
   return inset(cell, {gap, gap, gap, gap});
 }
 
@@ -440,6 +446,47 @@ constexpr fui::Rect totalsCell(const fui::Rect rect, const uint8_t index) {
 }
 
 constexpr uint8_t portraitCardRowCount(const uint8_t holeCount) { return holeCount > 9 ? 12 : 11; }
+
+struct RecapLayout {
+  fui::Rect pills{};       // empty without a player selector
+  fui::Rect button{};      // empty without the Side games button
+  fui::Rect columns[2]{};  // the second is empty unless twoColumns
+  bool twoColumns = false;
+};
+
+inline constexpr int RECAP_PILL_HEIGHT = 44;
+inline constexpr int RECAP_BUTTON_HEIGHT = 60;
+inline constexpr int RECAP_MAX_ROW_HEIGHT = 48;
+
+// A wide body puts Highlights and Personal bests side by side.
+constexpr RecapLayout makeRecapLayout(fui::Rect body, const bool hasPills, const bool hasButton, const int16_t gap) {
+  RecapLayout result{};
+  result.twoColumns = body.width > body.height;
+  if (hasPills) {
+    body = inset(body, {gap, 0, 0, 0});
+    result.pills = inset({body.x, body.y, body.width, RECAP_PILL_HEIGHT}, {0, gap, 0, gap});
+    body = inset(body, {static_cast<int16_t>(RECAP_PILL_HEIGHT + gap), 0, 0, 0});
+  }
+  if (hasButton) {
+    result.button = inset(
+        {body.x, static_cast<int16_t>(body.y + body.height - RECAP_BUTTON_HEIGHT), body.width, RECAP_BUTTON_HEIGHT},
+        {0, gap, 0, gap});
+    body = inset(body, {0, 0, static_cast<int16_t>(RECAP_BUTTON_HEIGHT + gap), 0});
+  }
+  if (result.twoColumns) {
+    const int16_t half = static_cast<int16_t>(gap / 2);
+    result.columns[0] = inset(tileCell(body, 2, 0), {0, half, 0, 0});
+    result.columns[1] = inset(tileCell(body, 2, 1), {0, 0, 0, half});
+  } else {
+    result.columns[0] = body;
+  }
+  return result;
+}
+
+// Row height shared by both columns, from the fuller one.
+constexpr int recapRowHeight(const fui::Rect column, const int rows) {
+  return rows > 0 ? minValue(column.height / rows, RECAP_MAX_ROW_HEIGHT) : 0;
+}
 
 // Column layout for the vertical portrait scorecard: Hole, optional Par, then players.
 constexpr fui::Rect portraitCardColumn(const fui::Rect row, const uint8_t col, const bool hasPar,

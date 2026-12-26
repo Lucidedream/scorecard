@@ -6,10 +6,8 @@
 
 #include "GolfReviewFormat.h"
 #include "activities/Activity.h"
+#include "golf/GolfCareerScan.h"
 #include "golf/GolfCareerStats.h"
-#include "golf/GolfHistory.h"
-#include "golf/GolfIndexMigrate.h"
-#include "golf/GolfPaths.h"
 #include "golf/GolfRound.h"
 
 // Career Stats (CONTRACTS-V2 §33.4): the third row on GolfHistoryChoiceActivity.
@@ -41,22 +39,11 @@ class GolfCareerStatsActivity final : public Activity {
     uint16_t barMax = 0;
   };
 
-  // One checked allocation holds the index-streaming reader, the recovery
-  // scratch, the per-round locator and the reused GolfRound. Never per round.
-  struct ScanScratch {
-    GolfHistoryReader history{};
-    GolfIndexMigrator recovery{};
-    GolfIndexFileLocator locator{};
-    GolfRound round{};
-    char chunk[128]{};
-    char path[sizeof("/golf/rounds/") + GOLF_ROUND_FILENAME_BUFFER_SIZE]{};
-  };
-
   const uint8_t playerSlot;
   char playerName[GolfPlayer::NAME_CAPACITY]{};
   char playerLabel[GOLF_PLAYER_LABEL_CAPACITY]{};
 
-  std::unique_ptr<ScanScratch> scratch;
+  std::unique_ptr<GolfCareerScanScratch> scratch;
   GolfCareerTally tally{};
   bool scanning = true;
   bool scanError = false;
@@ -70,9 +57,7 @@ class GolfCareerStatsActivity final : public Activity {
   bool overflow = false;
 
   void runScan();
-  bool streamIndex();
-  bool resolveRoundFile(uint8_t newestIndex);
-  static void logMalformed(uint32_t lineNumber, void* user);
+  static void scanStarted(uint16_t rounds, void* user);
 
   void buildBodyRows();
   void page(int direction);

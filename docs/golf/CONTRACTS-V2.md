@@ -2207,7 +2207,10 @@ and a two-cell footer (`BACK` / `MORE`):
 4. **Around the green** — scrambling % (`golfScrambles` / `golfScrambleChances`), sand-save
    % (`golfSandSaves` / `golfSandSaveChances`), putts per GIR, 3-putt %.
 5. **Records** — lowest round (with course), lowest nine, fewest putts, most pars in a
-   round, longest bogey-free run of holes.
+   round, longest bogey-free run of holes. The bogey-free run counts only rounds where
+   every hole has a known par. A round with 0 recorded putts never changes fewest putts.
+   With no such par round, the bogey-free run shows `—`; most pars does too unless a
+   partly par-known round recorded one. A dash row has no unit suffix.
 
 A section with no data (no par 5s played, no bunkers recorded) shows `—` in its rows
 rather than disappearing, so the layout is stable. Rows past the fold reached with the
@@ -3331,9 +3334,11 @@ Every action a footer cell performed must stay reachable by touch:
 | All `GolfUiListActivity` lists | Select / ▲ ▼ | tap the row; Up/Down buttons and list scrolling |
 | Scorecard (Card), Tee info | ◀ ▶ tab | tap the tab/pill **or** horizontal swipe (portrait Scorecard stacks holes 1–9 vertically; landscape keeps horizontal table) |
 | Course-map browser | ◀ ▶ hole, **Tee** | horizontal swipe (existing); **tap the hole band** (chevron cue `›`) opens Tee info |
-| Archived round menu | Select / ▲ ▼ | 2×2 icon tiles (**View card**, **Hole by hole**, **Statistics**, **Send to phone**) + bottom icon buttons (**Edit round**, **Delete round / Remove player**) |
+| Archived round menu | Select / ▲ ▼ | 2-column (landscape 3-column) icon tiles (**View card**, **Hole by hole**, **Statistics**, **Recap**, **Side games**, **Send to phone**) + bottom icon buttons (**Edit round**, **Delete round / Remove player**) |
 | History player picker & rounds | Select / ▲ ▼ | solo golfers auto-open **History choice** and return to Golf Home on Back; archived rounds render as big-figure cards |
-| Round summary & Trends | Back / Send | left-aligned labels with right-aligned bold values; Summary **Send** button carries smartphone icon; Messages wrap up to 4 lines |
+| Round summary & Trends | Back / Send / Recap | left-aligned labels with right-aligned bold values; Summary **Send** button carries smartphone icon and, for a finished round, shares its bar with **Recap** (book icon); Messages wrap up to 4 lines |
+| Round recap | Back, Side games, ◀ ▶ player | **Side games** button; player name pills or horizontal swipe; left-edge swipe is Back |
+| Side games | Back only | left-edge swipe |
 | Hole review, Tip note, Round export pages | ◀ ▶ | **new** horizontal swipe, left = next, right = previous |
 | Round export | Next / Previous page (Confirm), Done (Back) | the horizontal swipe toggles Join ↔ Report; the left-edge swipe is Done; no extra block |
 | New round setup | Select, adjust, Start | Tap a nine, count, name, tee or Start round |
@@ -3779,3 +3784,58 @@ was never synced.
 * The chosen date lives only on the page; it is not written back to the device.
 * The byte-for-byte text test still applies to rounds with a device date. Add a test for
   the undated path.
+
+## 50. Side games and round recap
+
+Both are read-only views derived from stored scores. They add no persisted field, file
+format or setting.
+
+### 50.1 Side games
+
+Gross scores only; there is no handicap or net scoring. A hole counts for a player once
+it is stored; the seeded par preview on the scoring screen does not count.
+
+* **Skins:** participants are enabled players with a score on at least one hole; with
+  fewer than two, all skins are zero. A hole every participant has a score on counts. A
+  hole only some have counts once it is finished (the round is archived, or a
+  participant has a score on a later hole in card order), so a pickup cannot win it. A
+  hole nobody has a score on never counts and adds nothing to the pot. On a counted
+  hole the lowest entered score alone wins the skin plus any carried, even if it is the
+  only score; a tie for lowest carries.
+* **Stableford points:** `max(0, 2 - (strokes - par))` per hole. Requires every hole to
+  have a known par.
+* **Match play** (two or more players): each player against the first enabled player,
+  over holes both have entered. Holes stop counting once the lead exceeds the holes left.
+  Shown as `AS`, `n UP`, `n DN`, or `Won n&m` / `Lost n&m`.
+* **Entry points:** the round menu (not while editing a past round), the History round
+  menu, and the recap.
+* **Layout (both orientations):** the flat table of the portrait Scorecard: left-aligned
+  names, right-aligned bold values, a 2 px rule under the header and 1 px under each
+  player. Notes are small, left-aligned text below.
+
+### 50.2 Round recap
+
+One player's archived round. It opens on the summary's or History player; with two or
+more enabled players, previous/next pages through them, wrapping and skipping disabled
+slots. Button boards use the Previous/Next footer and side buttons. Touch boards show
+one name pill per player (active one solid; tapping it does nothing) and also page by
+horizontal swipe. Each switch recomputes both sections, including a new history scan;
+nothing is cached per player.
+
+Rows use the shared stat style (left label, right-aligned bold value, 1 px rule) under
+inverted section headers. A wide screen puts Highlights and Personal bests in two
+columns. Touch boards have a **Side games** button at the bottom.
+
+* **Highlights** (needs known pars): holes under par, pars, best and worst hole (the
+  first on a tie), and the longest run of consecutive holes at par or better.
+* **Personal bests** (needs all 18 holes): lowest round, lowest nine, fewest putts, most
+  pars and longest bogey-free run, using the Career Stats definitions (§33.4). This round
+  must beat every *other* archived round; ties and a first round do not count. The last
+  two need known pars in this round and in at least one other complete round, so the
+  first round with pars is not a record. A round with 0 recorded putts sets no putts
+  record (§33.4). Like Career Stats, the comparison covers at most the newest 50 rounds,
+  and unreadable round files are skipped.
+* **Entry points:** the finished-round summary (**Recap** beside **Send to phone**; the
+  Next button on button boards) and the History round menu.
+
+Career Stats and the recap share one history scan, `golfScanCareer()`.

@@ -10,8 +10,10 @@
 #include <cstdio>
 
 #include "GolfCardActivity.h"
+#include "GolfGamesActivity.h"
 #include "GolfHoleReviewActivity.h"
 #include "GolfNavigation.h"
+#include "GolfRecapActivity.h"
 #include "GolfReviewFormat.h"
 #include "GolfRoundExportActivity.h"
 #include "GolfStatisticsActivity.h"
@@ -27,14 +29,26 @@
 namespace fui = freeink::ui;
 
 namespace {
-enum class HistoryAction : uint8_t { ViewCard, HoleByHole, Statistics, Send, EditRound, DeleteRound, None };
+enum class HistoryAction : uint8_t {
+  ViewCard,
+  HoleByHole,
+  Statistics,
+  Recap,
+  SideGames,
+  Send,
+  EditRound,
+  DeleteRound,
+  None
+};
 
 constexpr HistoryAction historyActionAt(const int index, const bool touch) {
-  if (index < 0 || index >= 6) return HistoryAction::None;
-  constexpr HistoryAction TOUCH[] = {HistoryAction::ViewCard, HistoryAction::HoleByHole, HistoryAction::Statistics,
-                                     HistoryAction::Send,     HistoryAction::EditRound,  HistoryAction::DeleteRound};
-  constexpr HistoryAction LIST[] = {HistoryAction::ViewCard,   HistoryAction::HoleByHole, HistoryAction::EditRound,
-                                    HistoryAction::Statistics, HistoryAction::Send,       HistoryAction::DeleteRound};
+  if (index < 0 || index >= GOLF_HISTORY_MENU_ROWS) return HistoryAction::None;
+  constexpr HistoryAction TOUCH[GOLF_HISTORY_MENU_ROWS] = {
+      HistoryAction::ViewCard,  HistoryAction::HoleByHole, HistoryAction::Statistics, HistoryAction::Recap,
+      HistoryAction::SideGames, HistoryAction::Send,       HistoryAction::EditRound,  HistoryAction::DeleteRound};
+  constexpr HistoryAction LIST[GOLF_HISTORY_MENU_ROWS] = {
+      HistoryAction::ViewCard, HistoryAction::HoleByHole, HistoryAction::EditRound, HistoryAction::Statistics,
+      HistoryAction::Recap,    HistoryAction::SideGames,  HistoryAction::Send,      HistoryAction::DeleteRound};
   return touch ? TOUCH[index] : LIST[index];
 }
 
@@ -46,6 +60,10 @@ const char* historyActionLabel(const HistoryAction action, const bool multiplaye
       return tr(STR_GOLF_HOLE_BY_HOLE);
     case HistoryAction::Statistics:
       return tr(STR_GOLF_STATISTICS);
+    case HistoryAction::Recap:
+      return tr(STR_GOLF_RECAP);
+    case HistoryAction::SideGames:
+      return tr(STR_GOLF_GAMES);
     case HistoryAction::Send:
       return tr(STR_GOLF_EXPORT_SEND);
     case HistoryAction::EditRound:
@@ -136,6 +154,24 @@ void GolfHistoryRoundMenuActivity::activateIndex(const int index) {
         return;
       }
       startActivityForResult(std::move(statistics), nullptr);
+      return;
+    }
+    case HistoryAction::Recap: {
+      auto recap = makeUniqueNoThrow<GolfRecapActivity>(renderer, mappedInput, archiveFilename, playerSlot);
+      if (!recap) {
+        LOG_ERR("GOLF", "OOM: recap activity");
+        return;
+      }
+      startActivityForResult(std::move(recap), nullptr);
+      return;
+    }
+    case HistoryAction::SideGames: {
+      auto games = makeUniqueNoThrow<GolfGamesActivity>(renderer, mappedInput, round);
+      if (!games) {
+        LOG_ERR("GOLF", "OOM: side games activity");
+        return;
+      }
+      startActivityForResult(std::move(games), nullptr);
       return;
     }
     case HistoryAction::Send: {
@@ -262,6 +298,8 @@ void GolfHistoryRoundMenuActivity::drawTouchMenu(UiScreen& screen) {
       const auto& icon = action == HistoryAction::ViewCard     ? icon_table_32
                          : action == HistoryAction::HoleByHole ? icon_list_32
                          : action == HistoryAction::Statistics ? icon_chart_column_32
+                         : action == HistoryAction::Recap      ? icon_book_open_32
+                         : action == HistoryAction::SideGames  ? icon_land_plot_32
                                                                : icon_smartphone_32;
       golfui::drawTile(screen, cell, ACTION_ROW, i, selected == i, fui::bitmapFromIcon(icon), rows[i].label);
     } else {

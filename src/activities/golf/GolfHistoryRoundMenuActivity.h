@@ -4,6 +4,9 @@
 #include "golf/GolfPaths.h"
 #include "golf/GolfRound.h"
 
+// Archived round menu actions; touch tiles and the button list show the same set.
+inline constexpr uint8_t GOLF_HISTORY_MENU_ROWS = 8;
+
 class GolfHistoryRoundMenuActivity final : public GolfUiListActivity {
  public:
   GolfHistoryRoundMenuActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const GolfRound& round,
@@ -12,7 +15,7 @@ class GolfHistoryRoundMenuActivity final : public GolfUiListActivity {
   void onEnter() override;
 
  private:
-  static constexpr uint8_t ROW_COUNT = 6;
+  static constexpr uint8_t ROW_COUNT = GOLF_HISTORY_MENU_ROWS;
 
   // The archived group snapshot is activity-owned (heap), never an automatic
   // 922-byte task-stack value. playerSlot identifies the History-selected row.

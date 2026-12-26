@@ -767,7 +767,7 @@ TEST(GolfScoringTouch, HeaderHoleStripAndMenuTargetsStaySeparateInBothOrientatio
     EXPECT_FALSE(overlaps(scoring.hole, scoring.counters[0]));
     EXPECT_EQ(scoring.nineStrip.bottom(), safe.bottom());
     const auto body = golfui::inset(safe, {110, 0, 8, 0});
-    for (const uint8_t count : {5, 6}) {
+    for (const uint8_t count : {5, 6, 7, 8}) {
       for (uint8_t i = 0; i < count; ++i) {
         const auto cell = golfui::roundMenuCell(body, count, i, 8);
         EXPECT_TRUE(inside(body, cell));
@@ -780,6 +780,33 @@ TEST(GolfScoringTouch, HeaderHoleStripAndMenuTargetsStaySeparateInBothOrientatio
         }
         for (uint8_t j = 0; j < i; ++j) EXPECT_FALSE(overlaps(cell, golfui::roundMenuCell(body, count, j, 8)));
       }
+    }
+  }
+}
+
+TEST(GolfRecapLayout, TwelveRowsPillsAndButtonFitInBothOrientations) {
+  for (const auto screen : {fui::Rect{0, 0, 480, 800}, fui::Rect{0, 0, 800, 480}}) {
+    const auto body = golfui::inset(golfui::inset(screen, BEZEL), {golfui::GOLF_HEADER_HEIGHT + 8, 0, 8, 0});
+    const auto layout = golfui::makeRecapLayout(body, true, true, 8);
+    EXPECT_EQ(layout.twoColumns, screen.width > screen.height);
+
+    const int rows = layout.twoColumns ? 6 : 12;
+    const int rowHeight = golfui::recapRowHeight(layout.columns[0], rows);
+    EXPECT_GE(rowHeight, FONT_MINIMUM);
+    EXPECT_TRUE(inside(body, layout.pills));
+    EXPECT_TRUE(inside(body, layout.button));
+    for (uint8_t column = 0; column < (layout.twoColumns ? 2 : 1); ++column) {
+      const auto area = layout.columns[column];
+      EXPECT_TRUE(inside(body, area));
+      EXPECT_FALSE(overlaps(layout.pills, area));
+      EXPECT_FALSE(overlaps(layout.button, area));
+      EXPECT_LE(area.y + rows * rowHeight, layout.button.y);
+    }
+    if (layout.twoColumns) {
+      EXPECT_FALSE(overlaps(layout.columns[0], layout.columns[1]));
+      EXPECT_EQ(layout.columns[0].height, layout.columns[1].height);
+    } else {
+      EXPECT_TRUE(layout.columns[1].empty());
     }
   }
 }
