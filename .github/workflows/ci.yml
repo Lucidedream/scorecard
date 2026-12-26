@@ -102,6 +102,10 @@ jobs:
             asset: firmware-eego_a4.bin
           - env: picco
             asset: firmware-picco.bin
+          - env: golf
+            asset: firmware-golf.bin
+          - env: golf-x4pro
+            asset: firmware-golf-x4pro.bin
     steps:
       - uses: actions/checkout@v6
         with:

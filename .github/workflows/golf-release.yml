@@ -1,0 +1,216 @@
+name: Golf Release
+
+# Build the Golf firmware for a published release tagged v<version>-golf.<N>,
+# where <version> is `version` in platformio.ini, and attach it to the release.
+# A manual run only stores the same files as workflow artifacts. Standard
+# CrossPoint releases are handled by release.yml.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-tag:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.release.tag_name, '-golf')
+    runs-on: ubuntu-latest
+    outputs:
+      asset_version: ${{ steps.version.outputs.asset_version }}
+      release_suffix: ${{ steps.version.outputs.release_suffix }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Check the release tag
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version = //p' platformio.ini | head -n1)"
+          if [ "$EVENT_NAME" = "release" ]; then
+            number="${RELEASE_TAG#"v${version}-golf."}"
+            if [ "$number" = "$RELEASE_TAG" ] || ! [[ "$number" =~ ^[1-9][0-9]*$ ]]; then
+              echo "::error::Golf release tag '$RELEASE_TAG' must be v${version}-golf.<N>, where N is 1 or more."
+              exit 1
+            fi
+            asset_version="${RELEASE_TAG#v}"
+          else
+            asset_version="${version}-golf.dev-$(git rev-parse --short=7 HEAD)"
+          fi
+          echo "asset_version=$asset_version" >> "$GITHUB_OUTPUT"
+          # The device shows this after "<version>-golf" (platformio.ini GOLF_RELEASE).
+          echo "release_suffix=${asset_version#"${version}-golf"}" >> "$GITHUB_OUTPUT"
+
+  unit-tests:
+    needs: check-tag
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          submodules: recursive
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build zlib1g-dev
+
+      - name: Cache googletest source
+        uses: actions/cache@v4
+        with:
+          path: build/test/_deps/googletest-src
+          key: ${{ runner.os }}-googletest-${{ hashFiles('test/CMakeLists.txt') }}
+
+      - name: Cache ArduinoJson source
+        uses: actions/cache@v4
+        with:
+          path: build/test/_deps/arduinojson-src
+          key: ${{ runner.os }}-arduinojson-${{ hashFiles('test/golf_round_json/CMakeLists.txt') }}
+
+      - name: Configure
+        run: cmake -S test -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build/test
+
+      - name: Run tests
+        run: ctest --test-dir build/test --output-on-failure -j
+
+  build:
+    name: Build ${{ matrix.env }}
+    needs: check-tag
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # env:golf-gh_release is one ESP32-C3 image for both X3 and X4.
+          - env: golf-gh_release
+            device: x3-x4
+          - env: golf-x4pro-gh_release
+            device: x4pro
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          submodules: recursive
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          version: "latest"
+          enable-cache: false
+
+      - name: Install PlatformIO Core
+        run: |
+          uv pip install --system -U https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.1.19.zip
+          # platform-espressif32's builder/main.py imports these unconditionally; its own
+          # penv bootstrap (builder/penv_setup.py) is supposed to install them automatically
+          # but isn't picking them up reliably in this runner image, so pin them explicitly.
+          uv pip install --system -U "littlefs-python>=0.16.0" "fatfs-ng>=0.1.14" "pyyaml>=6.0.2" \
+            "rich-click>=1.8.6" "zopfli>=0.2.2" "intelhex>=2.3.0" "rich>=14.0.0" "urllib3<2" \
+            "cryptography>=45.0.3" "certifi>=2025.8.3" "ecdsa>=0.19.1" "bitstring>=4.3.1" \
+            "reedsolo>=1.5.3,<1.8" "esp-idf-size>=2.0.0" "esp-coredump>=1.14.0"
+
+      - name: Pin pioarduino core inside the platform penv
+        env:
+          PIO_ENV: ${{ matrix.env }}
+        run: |
+          set -euo pipefail
+          # Envs with custom_sdkconfig run a nested `pio run` from
+          # ~/.platformio/penv. Keep that core on the same version as the outer core.
+          # See https://github.com/pioarduino/platform-espressif32/issues/529
+          pio pkg install -e "$PIO_ENV"
+          uv pip install --python ~/.platformio/penv/bin/python "pioarduino==6.1.19"
+          ~/.platformio/penv/bin/pio --version
+
+      # FREEINK_LCP_RELEASE_KEY is deliberately not passed to Golf builds.
+      - name: Build Golf
+        env:
+          PIO_ENV: ${{ matrix.env }}
+          GOLF_RELEASE: ${{ needs.check-tag.outputs.release_suffix }}
+        run: pio run -e "$PIO_ENV" -j1
+
+      - name: Prepare firmware asset
+        env:
+          PIO_ENV: ${{ matrix.env }}
+          ASSET: crosspoint-${{ needs.check-tag.outputs.asset_version }}-${{ matrix.device }}.bin
+        run: cp ".pio/build/${PIO_ENV}/firmware.bin" "$ASSET"
+
+      - name: Stage firmware asset
+        uses: actions/upload-artifact@v6
+        with:
+          name: crosspoint-${{ needs.check-tag.outputs.asset_version }}-${{ matrix.device }}.bin
+          path: crosspoint-${{ needs.check-tag.outputs.asset_version }}-${{ matrix.device }}.bin
+          if-no-files-found: error
+          compression-level: 0
+
+  package:
+    needs: [check-tag, unit-tests, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download firmware assets
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: crosspoint-*.bin
+          merge-multiple: true
+
+      - name: Write checksums
+        env:
+          ASSET_VERSION: ${{ needs.check-tag.outputs.asset_version }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum "crosspoint-${ASSET_VERSION}-x3-x4.bin" "crosspoint-${ASSET_VERSION}-x4pro.bin" > SHA256SUMS
+
+      - name: Store release files
+        uses: actions/upload-artifact@v6
+        with:
+          name: golf-release-files
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    if: github.event_name == 'release'
+    needs: [check-tag, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download release files
+        uses: actions/download-artifact@v4
+        with:
+          name: golf-release-files
+          path: dist
+
+      - name: Attach firmware assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          ASSET_VERSION: ${{ needs.check-tag.outputs.asset_version }}
+        run: |
+          set -euo pipefail
+          files=(
+            "crosspoint-${ASSET_VERSION}-x3-x4.bin"
+            "crosspoint-${ASSET_VERSION}-x4pro.bin"
+            SHA256SUMS
+          )
+          for file in "${files[@]}"; do
+            test -f "dist/$file"
+          done
+          test "$(find dist -mindepth 1 | wc -l)" -eq "${#files[@]}"
+          (cd dist && sha256sum --check --strict SHA256SUMS)
+          gh release upload "$RELEASE_TAG" "${files[@]/#/dist/}" \
+            --repo "$GITHUB_REPOSITORY" --clobber

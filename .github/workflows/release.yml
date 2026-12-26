@@ -12,6 +12,8 @@ permissions:
 
 jobs:
   build-release:
+    # Golf tags are built by golf-release.yml.
+    if: ${{ !contains(github.event.release.tag_name, '-golf') }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

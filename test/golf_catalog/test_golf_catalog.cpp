@@ -181,7 +181,9 @@ TEST(CatalogFacts, PartialAndMalformedClearsEverything) {
 class CatalogStore : public ::testing::Test {
  protected:
   void SetUp() override {
-    golfTestStorageRoot = std::filesystem::temp_directory_path() / "golf-catalog-synthetic-tests";
+    golfTestStorageRoot =
+        std::filesystem::temp_directory_path() / (std::string("golf-catalog-synthetic-tests-") +
+                                                  ::testing::UnitTest::GetInstance()->current_test_info()->name());
     std::filesystem::remove_all(golfTestStorageRoot);
     std::filesystem::create_directories(golfTestStorageRoot);
   }
