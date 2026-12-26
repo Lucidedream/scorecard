@@ -29,6 +29,100 @@ final class ScorecardCoreTests: XCTestCase {
         XCTAssertEqual(move(0), .move)
     }
 
+    func testScoreMarkShapeAndCount() {
+        let cases: [(difference: Int, shape: GolfScoreMark.Shape, count: Int, name: String)] = [
+            (-4, .circle, 4, "condor"),
+            (-3, .circle, 3, "albatross"),
+            (-2, .circle, 2, "eagle"),
+            (-1, .circle, 1, "birdie"),
+            (0, .plain, 0, "par"),
+            (1, .square, 1, "bogey"),
+            (2, .square, 2, "double bogey"),
+            (3, .square, 3, "triple bogey"),
+            (4, .square, 4, "quadruple bogey"),
+            (7, .square, 4, "7 over par"),
+        ]
+        for item in cases {
+            let gross = 5 + item.difference
+            let mark = GolfScoreMark(gross: gross, par: 5)
+            XCTAssertEqual(mark.shape, item.shape, "difference \(item.difference)")
+            XCTAssertEqual(mark.count, item.count, "difference \(item.difference)")
+            XCTAssertEqual(GolfScoreMark.spokenScore(gross: gross, par: 5), "\(gross), \(item.name)")
+        }
+        for par in [nil, 0] {
+            XCTAssertEqual(GolfScoreMark(gross: 6, par: par).count, 0)
+            XCTAssertEqual(GolfScoreMark(gross: 6, par: par).shape, .plain)
+            XCTAssertEqual(GolfScoreMark.spokenScore(gross: 6, par: par), "6")
+        }
+    }
+
+    func testSetCounterMatchesSteppingAndKeepsPuttsLinked() {
+        var seeded = GolfPlayerScore(holeCount: 18)
+        GolfRules.seedHoleAtPar(&seeded, hole: 0, par: 4)
+
+        for field in GolfField.allCases {
+            for value in [0, 1, 2, 5, 9, 99] {
+                var direct = seeded
+                GolfRules.setCounter(&direct, hole: 0, field: field, to: value)
+                var stepped = seeded
+                for _ in 0..<100 where GolfRules.counterValue(stepped, hole: 0, field: field) != value {
+                    if GolfRules.counterValue(stepped, hole: 0, field: field) < value {
+                        GolfRules.incrementCounter(&stepped, hole: 0, field: field)
+                    } else {
+                        GolfRules.decrementCounter(&stepped, hole: 0, field: field)
+                    }
+                }
+                XCTAssertEqual(direct, stepped, "\(field) \(value)")
+            }
+        }
+
+        var score = seeded
+        XCTAssertTrue(GolfRules.setCounter(&score, hole: 0, field: .putts, to: 4))
+        XCTAssertEqual(score.in100[0], 4)
+        XCTAssertTrue(GolfRules.setCounter(&score, hole: 0, field: .in100, to: 1))
+        XCTAssertEqual(score.putts[0], 1)
+        XCTAssertFalse(GolfRules.setCounter(&score, hole: 0, field: .in100, to: 1))
+        XCTAssertFalse(GolfRules.setCounter(&score, hole: 18, field: .in100, to: 3))
+        GolfRules.setCounter(&score, hole: 0, field: .out100, to: 200)
+        XCTAssertEqual(score.out100[0], GolfLimits.maxCounter)
+    }
+
+    func testSetCounterKeepsPenaltyShots() {
+        var score = GolfPlayerScore(holeCount: 18)
+        GolfRules.seedHoleAtPar(&score, hole: 0, par: 4)
+        GolfRules.appendPenalty(&score, hole: 0, field: .out100, kind: .ob)
+        GolfRules.appendPenalty(&score, hole: 0, field: .out100, kind: .hazard)
+        XCTAssertEqual(GolfRules.minimumCounter(score, hole: 0, field: .out100), 2)
+        GolfRules.setCounter(&score, hole: 0, field: .out100, to: 0)
+        XCTAssertEqual(score.out100[0], 2)
+        XCTAssertEqual(score.penalties[0].count, 2)
+
+        // An imported putt penalty also holds an In 100 shot.
+        score.penalties[0].append(GolfPenaltyEvent(field: .putts, kind: .hazard))
+        GolfRules.setCounter(&score, hole: 0, field: .in100, to: 0)
+        XCTAssertEqual(score.in100[0], 1)
+        XCTAssertEqual(score.putts[0], 1)
+        GolfRules.setCounter(&score, hole: 0, field: .putts, to: 0)
+        XCTAssertEqual(score.putts[0], 1)
+    }
+
+    func testToParWordsAndSharedYards() {
+        XCTAssertEqual(GolfStats.toParWords(0), "Even")
+        XCTAssertEqual(GolfStats.toParWords(2), "2 over")
+        XCTAssertEqual(GolfStats.toParWords(-3), "3 under")
+
+        let course = GolfBuiltInCourses.all[0]
+        let same = GolfRules.makeRound(course: course, frontNineIndex: 0, backNineIndex: nil,
+                                       playerConfigs: [("A", "Blue"), ("B", "Blue")])
+        XCTAssertEqual(GolfStats.sharedYards(same), course.tees[0].yards[0])
+        let mixed = GolfRules.makeRound(course: course, frontNineIndex: 0, backNineIndex: nil,
+                                        playerConfigs: [("A", "Blue"), ("B", "White")])
+        XCTAssertNil(GolfStats.sharedYards(mixed))
+        let unknown = GolfRules.makeRound(course: GolfBuiltInCourses.all[2], frontNineIndex: 0,
+                                          backNineIndex: 1, playerConfigs: [("A", "Blue")])
+        XCTAssertNil(GolfStats.sharedYards(unknown))
+    }
+
     func testDateCodecRoundTrip() {
         let encoded = GolfDateCodec.encode(year: 2026, month: 12, day: 26)
         XCTAssertNotNil(encoded)

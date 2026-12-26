@@ -106,6 +106,44 @@ public enum GolfRules {
         }
     }
 
+    public static func counterValue(_ score: GolfPlayerScore, hole: Int, field: GolfField) -> Int {
+        guard hole >= 0, hole < score.putts.count else { return 0 }
+        switch field {
+        case .putts: return score.putts[hole]
+        case .in100: return score.in100[hole]
+        case .out100: return score.out100[hole]
+        }
+    }
+
+    /// The shots that carry penalty marks. A counter cannot be set below them.
+    public static func minimumCounter(_ score: GolfPlayerScore, hole: Int, field: GolfField) -> Int {
+        let marked = score.penalties(hole: hole, field: field).count
+        // A marked putt is also an In 100 shot.
+        return field == .in100 ? marked + score.penalties(hole: hole, field: .putts).count : marked
+    }
+
+    /// Same result as repeated increment or decrement, so the Putts / In 100 link applies.
+    @discardableResult
+    public static func setCounter(
+        _ score: inout GolfPlayerScore,
+        hole: Int,
+        field: GolfField,
+        to value: Int
+    ) -> Bool {
+        var current = counterValue(score, hole: hole, field: field)
+        let target = max(value, min(minimumCounter(score, hole: hole, field: field), current))
+        var changed = false
+        while current != target {
+            let result = current < target
+                ? incrementCounter(&score, hole: hole, field: field)
+                : decrementCounter(&score, hole: hole, field: field)
+            guard result.changed else { break }
+            changed = true
+            current = counterValue(score, hole: hole, field: field)
+        }
+        return changed
+    }
+
     @discardableResult
     public static func appendPenalty(
         _ score: inout GolfPlayerScore,

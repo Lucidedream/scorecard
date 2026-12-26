@@ -107,6 +107,22 @@ public enum GolfStats {
         return value > 0 ? "+\(value)" : "\(value)"
     }
 
+    public static func toParWords(_ value: Int) -> String {
+        if value == 0 { return "Even" }
+        return value > 0 ? "\(value) over" : "\(-value) under"
+    }
+
+    /// Yardage for one card row: nil unless every enabled player has the same known distance on every hole.
+    public static func sharedYards(_ round: GolfRound) -> [Int]? {
+        let count = holesInRound(round)
+        let slots = round.enabledPlayerSlots
+        guard count > 0, let first = slots.first else { return nil }
+        let yards = Array(round.players[first].yards.prefix(count))
+        guard yards.count == count, yards.allSatisfy({ $0 > 0 }),
+              slots.allSatisfy({ Array(round.players[$0].yards.prefix(count)) == yards }) else { return nil }
+        return yards
+    }
+
     public static func thru(_ round: GolfRound, _ score: GolfPlayerScore) -> Int {
         (0..<holesInRound(round)).filter { score.isEntered(hole: $0) }.count
     }

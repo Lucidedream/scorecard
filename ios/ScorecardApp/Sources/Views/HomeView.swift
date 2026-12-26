@@ -1,10 +1,6 @@
 import ScorecardCore
 import SwiftUI
 
-extension Color {
-    static let fairway = Color(red: 0.07, green: 0.36, blue: 0.19)
-}
-
 extension View {
     func golfSurface() -> some View {
         background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))

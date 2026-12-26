@@ -1,171 +1,324 @@
 import ScorecardCore
 import SwiftUI
 
-struct GolfScoreBadge: View {
-    let gross: Int
-    let par: Int?
-
-    static func ink(for difference: Int) -> Color {
-        if difference < 0 { return .green }
-        if difference == 0 { return .primary }
-        return difference == 1 ? .orange : .red
-    }
-
-    var body: some View {
-        let diff = gross - (par ?? gross)
-        let color = Self.ink(for: diff)
-        ZStack {
-            if diff < 0 {
-                Circle().strokeBorder(color, lineWidth: 2)
-                if diff <= -2 { Circle().strokeBorder(color, lineWidth: 1.5).padding(4) }
-            } else if diff > 0 {
-                RoundedRectangle(cornerRadius: 5).strokeBorder(color, lineWidth: 2)
-                if diff >= 2 {
-                    RoundedRectangle(cornerRadius: 3).strokeBorder(color, lineWidth: 1.5).padding(4)
-                }
-            }
-            Text("\(gross)").font(.body.bold().monospacedDigit())
-                .lineLimit(1).minimumScaleFactor(0.55).padding(6)
-        }
-        .frame(width: 36, height: 36)
-        .accessibilityLabel(par == nil ? "\(gross) strokes" : "\(gross) strokes, \(GolfStats.formatToPar(diff))")
-    }
-}
-
+/// The paper card: holes run across, one row per player.
 struct ScorecardTableView: View {
     let round: GolfRound
-    var onSelectHole: ((Int) -> Void)? = nil
-    @State private var selectedNine: Int
+    var onSelectHole: ((Int) -> Void)?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.displayScale) private var displayScale
 
     init(round: GolfRound, onSelectHole: ((Int) -> Void)? = nil) {
         self.round = round
         self.onSelectHole = onSelectHole
-        _selectedNine = State(initialValue: onSelectHole == nil ? 0 : round.currentHole / 9)
+    }
+
+    private enum Row: Hashable {
+        case hole, yards, si, par, player(Int)
+    }
+
+    private enum Column {
+        case hole(Int)
+        case total(String, Range<Int>)
+        case gap
     }
 
     private var hasPar: Bool { GolfStats.hasPar(round) }
-    private var nine: Range<Int> { (selectedNine * 9)..<(selectedNine * 9 + 9) }
+    private var yards: [Int]? { GolfStats.sharedYards(round) }
+    private var slots: [Int] { round.enabledPlayerSlots }
+
+    private var rows: [Row] {
+        var rows: [Row] = [.hole]
+        if yards != nil { rows.append(.yards) }
+        if round.hasSi { rows.append(.si) }
+        if hasPar { rows.append(.par) }
+        return rows + slots.map { Row.player($0) }
+    }
 
     var body: some View {
-        VStack(spacing: 10) {
-            if round.holeCount == 18 {
-                Picker("Nine", selection: $selectedNine) {
-                    Text("Front 9").tag(0)
-                    Text("Back 9").tag(1)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-            }
+        GeometryReader { proxy in
+            let landscape = proxy.size.width > proxy.size.height
+            let width = proxy.size.width - 12
             ScrollView {
-                VStack(spacing: 0) {
-                    line("Hole", par: "Par") { player in
-                        Text(player.name).lineLimit(1).minimumScaleFactor(0.75)
+                VStack(alignment: .leading, spacing: 10) {
+                    heading
+                    let layout = blocks(landscape: landscape)
+                    ForEach(layout.indices, id: \.self) { index in
+                        block(layout[index], width: width, landscape: landscape)
                     }
-                    .font(.caption.bold()).foregroundStyle(.secondary)
-                    ForEach(nine, id: \.self) { hole in
-                        Divider()
-                        if let onSelectHole {
-                            Button {
-                                onSelectHole(hole)
-                                dismiss()
-                            } label: {
-                                holeRow(hole)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityHint("Go to this hole")
-                        } else {
-                            holeRow(hole)
-                        }
-                    }
-                    Divider()
-                    line(selectedNine == 0 ? "Out" : "In", par: "\(round.par[nine].reduce(0, +))") { player in
-                        let total = nine.reduce(0) { sum, hole in
-                            sum + (player.score.isEntered(hole: hole) ?
-                                GolfStats.holeScore(round, player.score, hole: hole) : 0)
-                        }
-                        Text(total == 0 ? "—" : "\(total)")
-                    }
-                    if round.holeCount == 18 {
-                        line("Total", par: "\(round.par.reduce(0, +))") { player in
-                            let total = GolfStats.score(round, player.score)
-                            Text(total == 0 ? "—" : "\(total)")
-                        }
-                        .background(Color.accentColor.opacity(0.12))
-                    }
-                    if hasPar {
-                        line("To Par", par: "") { player in
-                            Text(GolfStats.thru(round, player.score) == 0 ? "—" :
-                                    GolfStats.formatToPar(GolfStats.toPar(round, player.score)))
-                        }
-                        .background(Color.accentColor.opacity(0.12))
-                    }
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                    toParLine
                 }
-                .font(.subheadline.bold().monospacedDigit())
-                .golfSurface()
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
             }
-            .simultaneousGesture(DragGesture(minimumDistance: 44).onEnded { drag in
-                let delta = drag.translation
-                guard round.holeCount == 18, abs(delta.width) > 1.5 * abs(delta.height) else { return }
-                selectedNine = delta.width < 0 ? 1 : 0
-            })
         }
-        .padding(.top, 8)
-        .background(Color(.systemGroupedBackground))
         .navigationTitle("Scorecard")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Done") { dismiss() } }
     }
 
-    private func line<Cell: View>(_ title: String, par: String,
-                                  @ViewBuilder cell: @escaping (GolfPlayer) -> Cell) -> some View {
-        HStack(spacing: 2) {
-            Text(title).frame(width: 52).lineLimit(1).minimumScaleFactor(0.7)
-            if hasPar {
-                Text(par).frame(width: 34, height: 44)
-                    .background(Color.accentColor.opacity(0.08))
-            }
-            ForEach(round.enabledPlayerSlots, id: \.self) { slot in
-                cell(round.players[slot]).frame(maxWidth: .infinity)
-            }
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(round.courseName).font(.headline).foregroundStyle(Color.primary)
+            Text(round.dateString ?? "Undated")
+            Text(slots.map { "\(round.players[$0].name), \(round.players[$0].tee)" }.joined(separator: " · "))
         }
-        .frame(minHeight: 44)
-        .padding(.horizontal, 6)
+        .font(.footnote)
+        .foregroundStyle(.secondary)
     }
 
-    private func holeRow(_ hole: Int) -> some View {
-        let current = onSelectHole != nil && hole == round.currentHole
-        return line("\(round.courseHoleNumber(for: hole))", par: "\(round.par[hole])") { player in
-            if player.score.isEntered(hole: hole) {
-                GolfScoreBadge(gross: GolfStats.holeScore(round, player.score, hole: hole),
-                               par: hasPar ? round.par[hole] : nil)
-                    .accessibilityHint(player.name)
-            } else {
-                Text("—").foregroundStyle(.secondary)
+    @ViewBuilder
+    private var toParLine: some View {
+        let standings = slots.compactMap { slot -> String? in
+            let player = round.players[slot]
+            guard GolfStats.thru(round, player.score) > 0 else { return nil }
+            return "\(player.name) \(GolfStats.toParWords(GolfStats.toPar(round, player.score)))"
+        }
+        if hasPar && !standings.isEmpty {
+            Text("To par: \(standings.joined(separator: " · "))")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func blocks(landscape: Bool) -> [[Column]] {
+        let holes = { (range: Range<Int>) -> [Column] in range.map { Column.hole($0) } }
+        guard round.holeCount > 9 else {
+            return [holes(0..<round.holeCount) + [.total("TOT", 0..<round.holeCount)]]
+        }
+        let front = 0..<9
+        let back = 9..<round.holeCount
+        let all = 0..<round.holeCount
+        let out = holes(front) + [Column.total("OUT", front)]
+        let inward = holes(back) + [Column.total("IN", back), Column.total("TOT", all)]
+        // The gap keeps the front nine's columns above the back nine's.
+        return landscape ? [out + inward] : [out + [Column.gap], inward]
+    }
+
+    private func fixedWidth(_ column: Column) -> CGFloat {
+        switch column {
+        case .hole: return 0
+        case .total(let name, _): return name == "TOT" ? 32 : 30
+        case .gap: return 32
+        }
+    }
+
+    private func height(_ row: Row) -> CGFloat {
+        switch row {
+        case .hole: return 28
+        case .yards, .si: return 18
+        case .par: return 22
+        case .player: return 34
+        }
+    }
+
+    private func block(_ columns: [Column], width: CGFloat, landscape: Bool) -> some View {
+        let labelWidth: CGFloat = landscape ? 60 : 48
+        let holesAcross = landscape ? round.holeCount : 9
+        let fixed = columns.reduce(CGFloat(0)) { $0 + fixedWidth($1) }
+        let holeWidth = max(0, (width - labelWidth - fixed) / CGFloat(holesAcross))
+        return HStack(spacing: 0) {
+            labels.frame(width: labelWidth)
+            ForEach(columns.indices, id: \.self) { index in
+                column(columns[index], holeWidth: holeWidth)
             }
         }
-        .background(current ? Color.accentColor.opacity(0.15) : Color.primary.opacity(hole % 2 == 0 ? 0.035 : 0))
-        .contentShape(Rectangle())
+    }
+
+    private var labels: some View {
+        VStack(spacing: 0) {
+            ForEach(rows, id: \.self) { row in
+                label(row)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: height(row))
+                    .background(band(row))
+                    .overlay(alignment: .bottom) { hairline }
+            }
+        }
+        .overlay(alignment: .top) { heavyRule.frame(height: 1.5) }
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func label(_ row: Row) -> some View {
+        switch row {
+        case .hole: small("HOLE")
+        case .yards: small("YARDS")
+        case .si: small("SI")
+        case .par: small("PAR")
+        case .player(let slot):
+            Text(round.players[slot].name)
+                .font(.caption2.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+    }
+
+    @ViewBuilder
+    private func column(_ column: Column, holeWidth: CGFloat) -> some View {
+        switch column {
+        case .hole(let hole):
+            let stack = cells(column, width: holeWidth)
+            if let onSelectHole {
+                Button {
+                    onSelectHole(hole)
+                    dismiss()
+                } label: {
+                    stack.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(spoken(hole))
+                .accessibilityHint("Go to this hole")
+                .accessibilityAddTraits(hole == round.currentHole ? .isSelected : [])
+            } else {
+                stack
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(spoken(hole))
+            }
+        case .total(let name, let holes):
+            cells(column, width: fixedWidth(column))
+                .overlay(alignment: .leading) { heavyRule.frame(width: 1.5) }
+                .overlay(alignment: .trailing) { heavyRule.frame(width: 1.5) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spokenTotal(name, holes: holes))
+        case .gap:
+            Color.clear.frame(width: fixedWidth(column), height: 0)
+        }
+    }
+
+    private func cells(_ column: Column, width: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            ForEach(rows, id: \.self) { row in
+                // The margin keeps outlines in neighbouring holes apart.
+                cell(row, column, markSide: max(0, min(width - 3, 30)))
+                    .frame(width: width, height: height(row))
+                    .background(isCurrentHeading(row, column) ? Color.fairway : band(row))
+                    .overlay(alignment: .bottom) { hairline }
+            }
+        }
+        .overlay(alignment: .top) { heavyRule.frame(height: 1.5) }
+    }
+
+    @ViewBuilder
+    private func cell(_ row: Row, _ column: Column, markSide: CGFloat) -> some View {
+        switch column {
+        case .gap:
+            Color.clear
+        case .hole(let hole):
+            switch row {
+            case .hole:
+                Text("\(round.courseHoleNumber(for: hole))")
+                    .font(.footnote.weight(.bold).monospacedDigit())
+                    .foregroundStyle(isCurrentHeading(row, column) ? Color.white : Color.primary)
+            case .yards: small("\(yards?[hole] ?? 0)")
+            case .si: small(round.si[hole] > 0 ? "\(round.si[hole])" : "·")
+            case .par: Text("\(round.par[hole])").font(.footnote.monospacedDigit())
+            case .player(let slot):
+                let score = round.players[slot].score
+                if score.isEntered(hole: hole) {
+                    ScoreMark(gross: GolfStats.holeScore(round, score, hole: hole),
+                              par: round.par[hole], side: markSide)
+                } else {
+                    Text("·").foregroundStyle(.secondary)
+                }
+            }
+        case .total(let name, let holes):
+            switch row {
+            case .hole: small(name)
+            case .yards: small("\(holes.reduce(0) { $0 + (yards?[$1] ?? 0) })")
+            case .si: Color.clear
+            case .par:
+                Text("\(holes.reduce(0) { $0 + round.par[$1] })").font(.footnote.monospacedDigit())
+            case .player(let slot):
+                Text(total(slot, holes: holes))
+                    .font(.footnote.weight(.bold).monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+        }
+    }
+
+    private func small(_ text: String) -> some View {
+        Text(text)
+            .font(.caption2.monospacedDigit())
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+    }
+
+    private func isCurrentHeading(_ row: Row, _ column: Column) -> Bool {
+        guard onSelectHole != nil, case .hole = row, case .hole(let hole) = column else { return false }
+        return hole == round.currentHole
+    }
+
+    private func band(_ row: Row) -> Color {
+        if case .par = row { return Color.primary.opacity(0.07) }
+        return Color.clear
+    }
+
+    private var hairline: some View {
+        Rectangle().fill(Color(.separator)).frame(height: 1 / displayScale)
+    }
+
+    private var heavyRule: some View {
+        Rectangle().fill(Color.primary.opacity(0.55))
+    }
+
+    private func total(_ slot: Int, holes: Range<Int>) -> String {
+        let score = round.players[slot].score
+        let strokes = holes.reduce(0) { result, hole in
+            result + (score.isEntered(hole: hole) ? GolfStats.holeScore(round, score, hole: hole) : 0)
+        }
+        return strokes == 0 ? "·" : "\(strokes)"
+    }
+
+    private func spoken(_ hole: Int) -> String {
+        var parts = ["Hole \(round.courseHoleNumber(for: hole))"]
+        if hasPar { parts.append("par \(round.par[hole])") }
+        if let yards { parts.append("\(yards[hole]) yards") }
+        if round.hasSi && round.si[hole] > 0 { parts.append("SI \(round.si[hole])") }
+        for slot in slots {
+            let player = round.players[slot]
+            let score = player.score.isEntered(hole: hole)
+                ? GolfScoreMark.spokenScore(gross: GolfStats.holeScore(round, player.score, hole: hole),
+                                            par: round.par[hole])
+                : "not played"
+            parts.append("\(player.name) \(score)")
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    private func spokenTotal(_ name: String, holes: Range<Int>) -> String {
+        let title = name == "TOT" ? "Total" : "\(name.capitalized) total"
+        let players = slots.map { slot in
+            let sum = total(slot, holes: holes)
+            return "\(round.players[slot].name) \(sum == "·" ? "not played" : sum)"
+        }
+        return ([title] + players).joined(separator: ", ")
     }
 }
 
 struct RoundSummaryView: View {
     let entry: ArchivedRoundEntry
     let onDone: () -> Void
+    @ScaledMetric(relativeTo: .largeTitle) private var scoreSize: CGFloat = 72
     @State private var showShare = false
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: 20) {
+                VStack(spacing: 2) {
+                    Text(entry.round.courseName).font(.title3.weight(.semibold))
+                    Text(entry.round.dateString ?? "Undated").font(.caption).foregroundStyle(.secondary)
+                }
                 ForEach(entry.round.enabledPlayerSlots, id: \.self) { slot in
+                    Divider()
                     summary(entry.round, player: entry.round.players[slot])
                 }
             }
             .padding()
         }
-        .background(Color(.systemGroupedBackground))
         .navigationTitle("Round Complete")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Done", action: onDone) }
@@ -187,35 +340,26 @@ struct RoundSummaryView: View {
     private func summary(_ round: GolfRound, player: GolfPlayer) -> some View {
         let score = player.score
         return VStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                Label(round.courseName, systemImage: "flag.checkered").font(.headline)
-                Text("\(round.dateString ?? "Undated") · \(player.tee) · Thru \(GolfStats.thru(round, score))/\(round.holeCount)")
-                    .font(.subheadline)
-                HStack(alignment: .firstTextBaseline) {
-                    Text(player.name).font(.title2.bold())
-                    Spacer()
-                    Text("\(GolfStats.score(round, score))")
-                        .font(.system(size: 42, weight: .heavy, design: .rounded))
-                    if GolfStats.hasPar(round) {
-                        Text(GolfStats.formatToPar(GolfStats.toPar(round, score))).font(.title2.bold())
-                    }
+            VStack(spacing: 0) {
+                Text(player.name).font(.title3.weight(.semibold))
+                Text("\(GolfStats.score(round, score))")
+                    .font(.system(size: scoreSize, weight: .semibold).monospacedDigit())
+                if GolfStats.hasPar(round) {
+                    Text(GolfStats.toParWords(GolfStats.toPar(round, score))).font(.title3)
                 }
+                Text("\(player.tee) · Thru \(GolfStats.thru(round, score))/\(round.holeCount)")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            .padding()
-            .foregroundStyle(.white)
-            .background(Color.fairway.gradient)
+            .accessibilityElement(children: .combine)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 16) {
-                GolfMetric("To Score Zone", "\(GolfStats.longTotal(round, score))")
+                GolfMetric("Out 100", "\(GolfStats.longTotal(round, score))")
                 GolfMetric("In 100", "\(GolfStats.in100Total(round, score))")
                 GolfMetric("Putts", "\(GolfStats.puttsTotal(round, score))")
                 GolfMetric("FIR", ratio(GolfStats.fairwaysHit(round, score), GolfStats.fairwaysAnswered(round, score)))
                 GolfMetric("GIR", ratio(GolfStats.greensInRegulation(round, score), GolfStats.greensEligible(round, score)))
                 GolfMetric("Penalties", "\(GolfStats.penaltyTotal(round, score))")
             }
-            .padding([.horizontal, .bottom])
         }
-        .golfSurface()
-        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
     private func ratio(_ made: Int, _ attempts: Int) -> String {
@@ -227,44 +371,55 @@ struct HoleReviewView: View {
     let round: GolfRound
     let playerSlot: Int
     @Environment(\.dismiss) private var dismiss
+    @ScaledMetric(relativeTo: .body) private var markSide: CGFloat = 36
 
     var body: some View {
         let player = round.players[playerSlot]
         let score = player.score
         List(0..<round.holeCount, id: \.self) { h in
             let par = round.par[h]
-            HStack {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Hole \(round.courseHoleNumber(for: h))\(par > 0 ? " · Par \(par)" : "")").font(.headline)
-                    if score.isEntered(hole: h) {
-                        Text("Putts \(score.putts[h]) · In 100 \(score.in100[h]) · Out \(score.out100[h])")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        HStack(spacing: 4) {
-                            if score.fairways[h] != .none { tag("FW \(score.fairways[h].shortLabel)", .teal) }
-                            if (3...5).contains(par) {
-                                tag(GolfStats.greenInRegulation(round, score, hole: h) ? "GIR ✓" : "GIR ×", .blue)
-                            }
-                            if score.bunkers[h] { tag("B", .brown) }
-                            if score.hazards(hole: h) > 0 { tag("H ×\(score.hazards(hole: h))", .orange) }
-                            if score.obs(hole: h) > 0 { tag("OB ×\(score.obs(hole: h))", .red) }
+            let entered = score.isEntered(hole: h)
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Hole \(round.courseHoleNumber(for: h))\(par > 0 ? " · Par \(par)" : "")")
+                        .font(.body.weight(.semibold))
+                    Group {
+                        if entered {
+                            Text("Putts \(score.putts[h]) · In 100 \(score.in100[h]) · Out 100 \(score.out100[h])")
+                            let detail = notes(score, hole: h, par: par)
+                            if !detail.isEmpty { Text(detail) }
+                        } else {
+                            Text("Not played")
                         }
-                    } else {
-                        Text("Not entered").font(.caption).foregroundStyle(.secondary)
                     }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 }
                 Spacer()
-                if score.isEntered(hole: h) {
-                    GolfScoreBadge(gross: GolfStats.holeScore(round, score, hole: h), par: par > 0 ? par : nil)
+                if entered {
+                    ScoreMark(gross: GolfStats.holeScore(round, score, hole: h), par: par, side: markSide)
+                } else {
+                    Text("·").foregroundStyle(.secondary).frame(width: markSide)
+                        .accessibilityHidden(true)
                 }
             }
-            .padding(.vertical, 4)
         }
+        .listStyle(.plain)
         .navigationTitle("Hole by Hole · \(player.name)")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Done") { dismiss() } }
     }
 
-    private func tag(_ label: String, _ color: Color) -> some View {
-        Text(label).font(.caption2.bold()).padding(5).background(color.opacity(0.18), in: Capsule())
+    private func notes(_ score: GolfPlayerScore, hole: Int, par: Int) -> String {
+        var notes: [String] = []
+        switch score.fairways[hole] {
+        case .hit: notes.append("Fairway hit")
+        case .missed: notes.append("Fairway missed")
+        case GolfFairwayState.none: break
+        }
+        if (3...5).contains(par) {
+            notes.append(GolfStats.greenInRegulation(round, score, hole: hole) ? "GIR" : "GIR missed")
+        }
+        return (notes + score.markNotes(hole: hole)).joined(separator: " · ")
     }
 }

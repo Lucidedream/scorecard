@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7B2D94E16C0A4F5E9A31D801 /* GolfDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2D94E16C0A4F5E9A31D802 /* GolfDesign.swift */; };
 		3767E7AF1E6845178671D7C1 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61E2E417022B4878A940B41B /* HomeView.swift */; };
 		56BEBB72C4674430A12226C5 /* ScoringView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50E2AE4E1C824F53B0671489 /* ScoringView.swift */; };
 		5821E6E224F448419F3767A3 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07410A20581747D4A7106827 /* HistoryView.swift */; };
@@ -31,6 +32,7 @@
 		555C54AA61844B2A880E273E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		61E2E417022B4878A940B41B /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		6A447AB641F643D294C5BB37 /* ScorecardTableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScorecardTableView.swift; sourceTree = "<group>"; };
+		7B2D94E16C0A4F5E9A31D802 /* GolfDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GolfDesign.swift; sourceTree = "<group>"; };
 		83C20FE84D984AB297BF9040 /* ScorecardApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScorecardApp.swift; sourceTree = "<group>"; };
 		C2F0589465B844889A6F183C /* NewRoundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewRoundView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -58,6 +60,7 @@
 		4F42BDB4B83A4B2A9FEB2EB2 /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				7B2D94E16C0A4F5E9A31D802 /* GolfDesign.swift */,
 				61E2E417022B4878A940B41B /* HomeView.swift */,
 				C2F0589465B844889A6F183C /* NewRoundView.swift */,
 				50E2AE4E1C824F53B0671489 /* ScoringView.swift */,
@@ -174,6 +177,7 @@
 			files = (
 				6FE982B5759A499FAB7E1F88 /* ScorecardApp.swift in Sources */,
 				C17B96F1103E45D0A47BF187 /* AppState.swift in Sources */,
+				7B2D94E16C0A4F5E9A31D801 /* GolfDesign.swift in Sources */,
 				3767E7AF1E6845178671D7C1 /* HomeView.swift in Sources */,
 				7E07D12449FF4A39BD90629B /* NewRoundView.swift in Sources */,
 				56BEBB72C4674430A12226C5 /* ScoringView.swift in Sources */,
