@@ -31,7 +31,7 @@ public enum GolfExportFormatter {
         let girElig = GolfStats.greensEligible(round, s)
 
         var lines: [String] = []
-        lines.append("Scorecard Round Report")
+        lines.append("Clubhouse Round Report")
         lines.append("Course: \(round.courseName)")
         lines.append("Date: \(round.dateString ?? "Undated")")
         lines.append("Player: \(p.name) (Tee: \(p.tee))")

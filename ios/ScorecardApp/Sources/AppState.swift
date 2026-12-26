@@ -70,10 +70,10 @@ final class AppState {
     }
 
     @discardableResult
-    func finishActiveRound() -> ArchivedRoundEntry? {
+    func finishActiveRound(theme: ClubTheme) -> ArchivedRoundEntry? {
         guard let round = activeRound else { return nil }
         do {
-            let entry = try store.archiveRound(round, replacingFilename: editingFilename)
+            let entry = try store.archiveRound(round, replacingFilename: editingFilename, themeID: theme.rawValue)
             if !isEditingArchivedRound {
                 store.clearActiveRound()
             }
@@ -115,14 +115,14 @@ final class AppState {
     }
 
     @discardableResult
-    func importFromQR(_ linkOrFragment: String) throws -> ArchivedRoundEntry {
+    func importFromQR(_ linkOrFragment: String, theme: ClubTheme) throws -> ArchivedRoundEntry {
         let round = try GolfQrCodec.decode(linkOrFragment: linkOrFragment)
-        let entry = try store.archiveRound(round)
+        let entry = try store.archiveRound(round, themeID: theme.rawValue)
         reloadAll()
         return entry
     }
 
-    func importJsonFile(from url: URL) throws -> String {
+    func importJsonFile(from url: URL, theme: ClubTheme) throws -> String {
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
         let data = try Data(contentsOf: url)
@@ -133,7 +133,7 @@ final class AppState {
             return "Imported course \"\(course.name)\""
         }
         let round = try GolfJsonCodec.decodeRound(data)
-        let entry = try store.archiveRound(round)
+        let entry = try store.archiveRound(round, themeID: theme.rawValue)
         reloadAll()
         return "Imported round at \"\(entry.round.courseName)\""
     }

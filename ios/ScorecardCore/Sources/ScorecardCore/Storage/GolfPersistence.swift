@@ -1,13 +1,20 @@
 import Foundation
 
+public struct CardEdition: Codable, Equatable, Sendable {
+    public let number: Int
+    public let themeID: String
+}
+
 public struct ArchivedRoundEntry: Equatable, Identifiable, Sendable {
     public var id: String { filename }
     public let filename: String
     public let round: GolfRound
+    public let edition: CardEdition?
 
-    public init(filename: String, round: GolfRound) {
+    public init(filename: String, round: GolfRound, edition: CardEdition? = nil) {
         self.filename = filename
         self.round = round
+        self.edition = edition
     }
 }
 
@@ -63,6 +70,19 @@ public final class GolfLocalStore: @unchecked Sendable {
 
     // MARK: - Archived Rounds
 
+    // Keep presentation metadata outside the firmware-compatible rounds directory.
+    private struct Editions: Codable {
+        var lastNumber = 0
+        var cards: [String: CardEdition] = [:]
+    }
+
+    private var editionsURL: URL { rootURL.appendingPathComponent("card-editions.json") }
+
+    private func loadEditions() throws -> Editions {
+        guard fm.fileExists(atPath: editionsURL.path) else { return Editions() }
+        return try JSONDecoder().decode(Editions.self, from: Data(contentsOf: editionsURL))
+    }
+
     public func listArchivedRounds() -> [ArchivedRoundEntry] {
         guard let files = try? fm.contentsOfDirectory(
             at: roundsDirectory,
@@ -74,37 +94,53 @@ public final class GolfLocalStore: @unchecked Sendable {
             .filter { $0.pathExtension.lowercased() == "json" }
             .sorted { $0.lastPathComponent > $1.lastPathComponent }
 
+        let editions = try? loadEditions()
         var entries: [ArchivedRoundEntry] = []
         for url in jsonFiles {
             guard let data = try? Data(contentsOf: url),
                   let round = try? GolfJsonCodec.decodeRound(data, filename: url.lastPathComponent) else {
                 continue
             }
-            entries.append(ArchivedRoundEntry(filename: url.lastPathComponent, round: round))
+            entries.append(ArchivedRoundEntry(filename: url.lastPathComponent, round: round,
+                                              edition: editions?.cards[url.lastPathComponent]))
         }
         return entries
     }
 
     @discardableResult
-    public func archiveRound(_ round: GolfRound, replacingFilename: String? = nil) throws -> ArchivedRoundEntry {
+    public func archiveRound(_ round: GolfRound, replacingFilename: String? = nil,
+                             themeID: String? = nil) throws -> ArchivedRoundEntry {
         try fm.createDirectory(at: roundsDirectory, withIntermediateDirectories: true)
-        let filename: String
-        if let replacingFilename, !replacingFilename.isEmpty {
-            filename = replacingFilename
-        } else {
-            filename = nextRoundFilename(for: round.courseName)
-        }
+        let existing = replacingFilename.flatMap { $0.isEmpty ? nil : $0 }
+        let filename = existing ?? nextRoundFilename(for: round.courseName)
         var copy = round
         copy.filename = filename
         let data = try GolfJsonCodec.encodeRoundV6(copy, includeCursor: false)
+        // An unreadable sidecar must never prevent a score from being saved or edited.
+        var edition: CardEdition?
+        if var editions = try? loadEditions() {
+            if existing != nil {
+                edition = editions.cards[filename]
+            } else if let themeID, editions.lastNumber < Int.max {
+                editions.lastNumber += 1
+                edition = CardEdition(number: editions.lastNumber, themeID: themeID)
+                editions.cards[filename] = edition
+                try JSONEncoder().encode(editions).write(to: editionsURL, options: .atomic)
+            } else if editions.cards.removeValue(forKey: filename) != nil {
+                try JSONEncoder().encode(editions).write(to: editionsURL, options: .atomic)
+            }
+        }
         try data.write(to: roundsDirectory.appendingPathComponent(filename), options: .atomic)
-        return ArchivedRoundEntry(filename: filename, round: copy)
+        return ArchivedRoundEntry(filename: filename, round: copy, edition: edition)
     }
 
     public func deleteArchivedRound(filename: String) throws {
         let url = roundsDirectory.appendingPathComponent(filename)
         if fm.fileExists(atPath: url.path) {
             try fm.removeItem(at: url)
+        }
+        if var editions = try? loadEditions(), editions.cards.removeValue(forKey: filename) != nil {
+            try JSONEncoder().encode(editions).write(to: editionsURL, options: .atomic)
         }
     }
 
@@ -115,7 +151,7 @@ public final class GolfLocalStore: @unchecked Sendable {
         var round = try GolfJsonCodec.decodeRound(data, filename: filename)
         guard GolfRules.disablePlayer(&round, slot: slot) else { return }
         if round.enabledPlayerSlots.isEmpty {
-            try fm.removeItem(at: url)
+            try deleteArchivedRound(filename: filename)
         } else {
             _ = try archiveRound(round, replacingFilename: filename)
         }

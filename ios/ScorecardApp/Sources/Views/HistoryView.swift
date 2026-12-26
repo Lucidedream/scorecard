@@ -1,44 +1,27 @@
 import ScorecardCore
 import SwiftUI
 
-private func historyToParColor(_ value: Int) -> Color {
-    if value < 0 { return .green }
-    if value == 0 { return .teal }
-    if value >= 10 { return .red }
-    return .orange
-}
-
-private func historyTeeDotColor(_ tee: String) -> Color {
-    switch tee.lowercased() {
-    case "black", "championship", "tips": return .primary
-    case "blue": return .blue
-    case "white": return Color(.systemGray2)
-    case "gold", "yellow", "senior": return .yellow
-    case "red", "forward": return .red
-    case "green": return .green
-    default: return .accentColor
-    }
-}
-
 private struct HistoryTeeBadge: View {
+    @Environment(\.clubPalette) private var palette
     let tee: String
 
     var body: some View {
         HStack(spacing: 5) {
             Circle()
-                .fill(historyTeeDotColor(tee))
+                .fill(palette.teeDot(tee))
                 .frame(width: 7, height: 7)
             Text(tee)
                 .font(.caption2.weight(.semibold))
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(palette.graphite)
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .background(Color(.tertiarySystemFill), in: Capsule())
+        .background(palette.wash, in: Capsule())
     }
 }
 
 struct HistoryView: View {
+    @Environment(\.clubPalette) private var palette
     @Environment(AppState.self) private var appState
     let onStartEdit: () -> Void
 
@@ -50,6 +33,8 @@ struct HistoryView: View {
                     systemImage: "clock.arrow.circlepath",
                     description: Text("Finished rounds and rounds imported from your X4 Pro will appear here.")
                 )
+                .clubPage(palette)
+                .navigationTitle("History")
             } else if appState.playerGroups.count == 1, let solo = appState.playerGroups.first {
                 // Solo golfer auto-opens straight into History Choice (matching X4 Pro).
                 PlayerHistoryDetailView(group: solo, onStartEdit: onStartEdit)
@@ -61,34 +46,36 @@ struct HistoryView: View {
                         HStack(spacing: 12) {
                             ZStack {
                                 Circle()
-                                    .fill(Color.accentColor.opacity(0.16))
+                                    .fill(palette.accent.opacity(0.16))
                                     .frame(width: 38, height: 38)
                                 Text(String(group.name.prefix(1)).uppercased())
                                     .font(.headline.weight(.bold))
-                                    .foregroundStyle(Color.accentColor)
+                                    .foregroundStyle(palette.accent)
                             }
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(group.name)
-                                    .font(.headline)
+                                    .font(.club(.title3))
+                                    .foregroundStyle(palette.ink)
                                 if let latest = group.rounds.first {
                                     Text("Latest: \(latest.entry.round.courseName)")
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(palette.graphite)
                                         .lineLimit(1)
                                 }
                             }
                             Spacer()
                             Text("\(group.rounds.count) round\(group.rounds.count == 1 ? "" : "s")")
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.graphite)
                                 .padding(.horizontal, 9)
                                 .padding(.vertical, 4)
-                                .background(Color(.tertiarySystemFill), in: Capsule())
+                                .background(palette.wash, in: Capsule())
                         }
                         .padding(.vertical, 4)
                     }
+                    .listRowBackground(palette.stock)
                 }
-                .listStyle(.insetGrouped)
+                .clubList(palette)
                 .navigationTitle("Players")
             }
         }
@@ -96,6 +83,7 @@ struct HistoryView: View {
 }
 
 struct PlayerHistoryDetailView: View {
+    @Environment(\.clubPalette) private var palette
     @Environment(AppState.self) private var appState
     let group: PlayerHistoryGroup
     let onStartEdit: () -> Void
@@ -122,7 +110,7 @@ struct PlayerHistoryDetailView: View {
             .pickerStyle(.segmented)
             .padding(.horizontal)
             .padding(.vertical, 10)
-            .background(Color(.systemGroupedBackground))
+            .background(palette.paper)
 
             switch selectedTab {
             case 0:
@@ -133,7 +121,7 @@ struct PlayerHistoryDetailView: View {
                 CareerStatsView(rounds: currentGroup.rounds.map { ($0.entry.round, $0.slot) })
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .clubPage(palette)
         .navigationTitle(currentGroup.name)
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog(
@@ -176,7 +164,10 @@ struct PlayerHistoryDetailView: View {
 
                 ZStack {
                     NavigationLink {
+                        let colors = item.entry.cardPalette(fallback: palette)
                         ArchivedRoundMenuView(entry: item.entry, playerSlot: slot, onStartEdit: onStartEdit)
+                            .environment(\.clubPalette, colors)
+                            .tint(colors.accent)
                     } label: {
                         EmptyView()
                     }
@@ -185,24 +176,24 @@ struct PlayerHistoryDetailView: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(round.courseName)
-                                .font(.headline)
-                                .foregroundStyle(.primary)
+                                .font(.club(.title3))
+                                .foregroundStyle(palette.ink)
                                 .lineLimit(1)
 
                             HStack(spacing: 6) {
                                 Text(round.dateString ?? "Undated")
                                     .font(.caption.weight(.medium))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.graphite)
                                 Text("·")
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(palette.graphite)
                                 Text("\(round.holeCount)H")
                                     .font(.caption.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.graphite)
                                 HistoryTeeBadge(tee: player.tee)
                                 if isMultiplayer {
                                     Image(systemName: "person.2.fill")
                                         .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(palette.graphite)
                                 }
                             }
                         }
@@ -211,10 +202,10 @@ struct PlayerHistoryDetailView: View {
 
                         VStack(alignment: .trailing, spacing: 4) {
                             Text("\(gross)")
-                                .font(.system(size: 26, weight: .heavy, design: .rounded).monospacedDigit())
-                                .foregroundStyle(.primary)
+                                .font(.club(.title).monospacedDigit())
+                                .foregroundStyle(palette.ink)
                             if hasPar {
-                                let color = historyToParColor(toParVal)
+                                let color = palette.scoreInk(toParVal, doubleAt: 10)
                                 Text(GolfStats.formatToPar(toParVal))
                                     .font(.caption.weight(.bold).monospacedDigit())
                                     .foregroundStyle(color)
@@ -224,20 +215,17 @@ struct PlayerHistoryDetailView: View {
                             } else {
                                 Text("Par-free")
                                     .font(.caption2.weight(.medium))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.graphite)
                             }
                         }
 
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(palette.graphite)
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 12)
-                    .background(
-                        Color(.secondarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    )
+                    .golfSurface(palette)
                 }
                 .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
                 .listRowSeparator(.hidden)
@@ -253,16 +241,16 @@ struct PlayerHistoryDetailView: View {
                     } label: {
                         Label(isMultiplayer ? "Remove" : "Delete", systemImage: "trash")
                     }
+                    .tint(palette.isMonochrome ? palette.claret : .red)
                 }
             }
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .background(Color(.systemGroupedBackground))
+        .clubList(palette)
     }
 }
 
 struct ArchivedRoundMenuView: View {
+    @Environment(\.clubPalette) private var palette
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
 
@@ -293,31 +281,30 @@ struct ArchivedRoundMenuView: View {
 
         ScrollView {
             VStack(spacing: 16) {
-                // Hero Header Card
                 VStack(spacing: 14) {
                     HStack(alignment: .top, spacing: 12) {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(round.courseName)
-                                .font(.title3.weight(.bold))
-                                .foregroundStyle(.primary)
+                                .font(palette.displayFont(.title2))
+                                .foregroundStyle(palette.ink)
                             Text("\(round.dateString ?? "Undated") · \(player.name)")
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.graphite)
                             HStack(spacing: 6) {
                                 HistoryTeeBadge(tee: player.tee)
                                 Text("\(round.holeCount) holes")
                                     .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.graphite)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 3)
-                                    .background(Color(.tertiarySystemFill), in: Capsule())
+                                    .background(palette.wash, in: Capsule())
                                 if isMultiplayer {
                                     Label("\(round.enabledPlayerSlots.count) players", systemImage: "person.2.fill")
                                         .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(palette.graphite)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 3)
-                                        .background(Color(.tertiarySystemFill), in: Capsule())
+                                        .background(palette.wash, in: Capsule())
                                 }
                             }
                         }
@@ -326,10 +313,10 @@ struct ArchivedRoundMenuView: View {
 
                         VStack(alignment: .trailing, spacing: 6) {
                             Text("\(gross)")
-                                .font(.system(size: 38, weight: .heavy, design: .rounded).monospacedDigit())
-                                .foregroundStyle(.primary)
+                                .font(.club(.largeTitle).monospacedDigit())
+                                .foregroundStyle(palette.ink)
                             if hasPar {
-                                let color = historyToParColor(toParVal)
+                                let color = palette.scoreInk(toParVal, doubleAt: 10)
                                 Text(GolfStats.formatToPar(toParVal))
                                     .font(.subheadline.weight(.bold).monospacedDigit())
                                     .foregroundStyle(color)
@@ -351,26 +338,23 @@ struct ArchivedRoundMenuView: View {
                     }
                 }
                 .padding(16)
-                .background(
-                    Color(.secondarySystemGroupedBackground),
-                    in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-                )
+                .golfSurface(palette)
 
                 // 2x2 Icon Tile Grid
                 LazyVGrid(
                     columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
                     spacing: 12
                 ) {
-                    menuTile("View Card", subtitle: "Full scorecard", icon: "tablecells", color: .blue) {
+                    menuTile("View Card", subtitle: entry.edition?.imprint ?? "Full scorecard", icon: "tablecells") {
                         showCard = true
                     }
-                    menuTile("Hole by Hole", subtitle: "\(round.holeCount) holes", icon: "list.number", color: .teal) {
+                    menuTile("Hole by Hole", subtitle: "\(round.holeCount) holes", icon: "list.number") {
                         activeModal = .holes
                     }
-                    menuTile("Statistics", subtitle: "FIR, GIR & putts", icon: "chart.bar.fill", color: .green) {
+                    menuTile("Statistics", subtitle: "FIR, GIR & putts", icon: "chart.bar") {
                         activeModal = .stats
                     }
-                    menuTile("Send / Share", subtitle: "QR, JSON & CSV", icon: "square.and.arrow.up", color: .orange) {
+                    menuTile("Send / Share", subtitle: "QR, JSON & CSV", icon: "square.and.arrow.up") {
                         activeModal = .share
                     }
                 }
@@ -397,16 +381,17 @@ struct ArchivedRoundMenuView: View {
                             .padding(.vertical, 12)
                     }
                     .buttonStyle(.bordered)
+                    .tint(palette.isMonochrome ? palette.claret : .red)
                 }
                 .padding(.top, 4)
             }
             .padding()
         }
-        .background(Color(.systemGroupedBackground))
+        .clubPage(palette)
         .navigationTitle("Archived Round")
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(isPresented: $showCard) {
-            NavigationStack { ScorecardTableView(round: round) }
+            NavigationStack { ScorecardTableView(round: round, edition: entry.edition) }
         }
         .sheet(item: $activeModal) { modal in
             NavigationStack {
@@ -437,11 +422,11 @@ struct ArchivedRoundMenuView: View {
     private func heroStat(label: String, value: String) -> some View {
         VStack(spacing: 2) {
             Text(value)
-                .font(.subheadline.weight(.bold).monospacedDigit())
-                .foregroundStyle(.primary)
+                .font(.club(.headline).monospacedDigit())
+                .foregroundStyle(palette.ink)
             Text(label)
                 .font(.caption2.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.graphite)
         }
         .frame(maxWidth: .infinity)
     }
@@ -450,35 +435,27 @@ struct ArchivedRoundMenuView: View {
         _ title: String,
         subtitle: String,
         icon: String,
-        color: Color,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(color.opacity(0.15))
-                        .frame(width: 40, height: 40)
-                    Image(systemName: icon)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(color)
-                }
+                Image(systemName: icon)
+                    .font(.title3)
+                    .frame(height: 30)
+                    .foregroundStyle(palette.accent)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
+                        .font(.club(.headline))
+                        .foregroundStyle(palette.ink)
                     Text(subtitle)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.graphite)
                         .lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
-            .background(
-                Color(.secondarySystemGroupedBackground),
-                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-            )
+            .golfSurface(palette)
         }
         .buttonStyle(.plain)
     }

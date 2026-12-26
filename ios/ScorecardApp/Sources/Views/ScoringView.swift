@@ -2,6 +2,7 @@ import ScorecardCore
 import SwiftUI
 
 struct ScoringView: View {
+    @Environment(\.clubPalette) private var palette
     @Environment(AppState.self) private var appState
     let onExitToHome: () -> Void
 
@@ -20,7 +21,7 @@ struct ScoringView: View {
 
     var body: some View {
         ZStack {
-            Color(.systemGroupedBackground)
+            palette.paper
             if let round = appState.activeRound {
                 scoringContent(round)
                     .navigationTitle(round.courseName)
@@ -42,7 +43,7 @@ struct ScoringView: View {
                             isPresented: $confirmFinish, titleVisibility: .visible) {
             Button(appState.isEditingArchivedRound ? "Save Changes" : "Finish Round") {
                 let editing = appState.isEditingArchivedRound
-                guard let entry = appState.finishActiveRound() else { return }
+                guard let entry = appState.finishActiveRound(theme: palette.theme) else { return }
                 appState.hapticSuccess()
                 if editing { onExitToHome() } else { finishedEntry = entry }
             }
@@ -55,9 +56,12 @@ struct ScoringView: View {
             }
         }
         .sheet(item: $finishedEntry, onDismiss: onExitToHome) { entry in
+            let colors = entry.cardPalette(fallback: palette)
             NavigationStack {
                 RoundSummaryView(entry: entry) { finishedEntry = nil }
             }
+            .environment(\.clubPalette, colors)
+            .tint(colors.accent)
         }
     }
 
@@ -77,6 +81,7 @@ struct ScoringView: View {
             Button(role: .destructive) { confirmAbandon = true } label: {
                 Label(appState.isEditingArchivedRound ? "Discard Changes" : "Abandon Round", systemImage: "xmark.circle")
             }
+            .tint(palette.isMonochrome ? palette.claret : .red)
         } label: {
             Label("Round Menu", systemImage: "ellipsis.circle")
         }
@@ -110,7 +115,7 @@ struct ScoringView: View {
             holePage(round)
             ScrollView { holePage(round) }
         }
-        .background(Color(.systemGroupedBackground))
+        .clubPage(palette)
     }
 
     private func holePage(_ round: GolfRound) -> some View {
@@ -163,8 +168,8 @@ struct ScoringView: View {
                         .font(.subheadline.bold().monospacedDigit())
                         .padding(.horizontal, 14)
                         .frame(minHeight: 40)
-                        .foregroundStyle(selected ? Color.white : Color.primary)
-                        .background(selected ? Color.fairway : Color(.secondarySystemGroupedBackground), in: Capsule())
+                        .foregroundStyle(selected ? palette.paper : palette.ink)
+                        .background(selected ? palette.accent : palette.stock, in: RoundedRectangle(cornerRadius: 5))
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selected ? .isSelected : [])
@@ -187,16 +192,29 @@ struct ScoringView: View {
             arrow("Previous hole", icon: "chevron.left", target: hole - 1)
                 .disabled(hole == 0)
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text("Hole \(round.courseHoleNumber(for: hole))").font(.title2.weight(.heavy))
+                let title = HStack(spacing: 6) {
+                    Text("Hole \(round.courseHoleNumber(for: hole))").font(palette.displayFont(.title2))
                     if par > 0 {
                         Text("Par \(par)").font(.subheadline.bold())
                             .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(Color(.tertiarySystemFill), in: Capsule())
+                            .foregroundStyle(palette.theme.isMajor ? palette.currentHoleInk : palette.ink)
+                            .background(palette.theme.isMajor ? palette.currentHoleFill : palette.accent.opacity(0.10),
+                                        in: RoundedRectangle(cornerRadius: 3))
                     }
                 }
-                Text(subtitle).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                ViewThatFits(in: .horizontal) {
+                    if palette.theme.isMajor {
+                        HStack(spacing: 6) {
+                            palette.emblem(size: 18)
+                            title
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+                    title
+                }
+                Text(subtitle).font(.caption.weight(.medium)).foregroundStyle(palette.graphite)
             }
+            .foregroundStyle(palette.ink)
             .lineLimit(1).minimumScaleFactor(0.72)
             .frame(maxWidth: .infinity, alignment: .leading)
             if GolfStats.fairwayEligible(round, hole: hole) {
@@ -206,8 +224,10 @@ struct ScoringView: View {
                     Text("FW: \(fw.shortLabel)")
                         .font(.subheadline.bold())
                         .frame(minWidth: 78, minHeight: 44)
-                        .background(fw == .hit ? Color.green.opacity(0.25) :
-                            fw == .missed ? Color.orange.opacity(0.3) : Color(.tertiarySystemFill), in: Capsule())
+                        .foregroundStyle(fw == .hit ? palette.paper : palette.ink)
+                        .background(fw == .hit ? palette.accent :
+                            fw == .missed ? palette.saddle.opacity(0.2) : palette.wash, in: RoundedRectangle(cornerRadius: 5))
+                        .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(palette.rule, lineWidth: 0.6) }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Fairway")
@@ -217,7 +237,7 @@ struct ScoringView: View {
                 .disabled(hole + 1 == round.holeCount)
         }
         .padding(.vertical, 8)
-        .golfSurface()
+        .golfSurface(palette)
     }
 
     private func arrow(_ label: String, icon: String, target: Int) -> some View {
@@ -237,20 +257,21 @@ struct ScoringView: View {
         let canMark = field != .putts
         return VStack(spacing: 0) {
             HStack(spacing: GolfSpace.row) {
-                Text(field.displayName).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+                Text(field.displayName).font(.club(.title3)).foregroundStyle(palette.ink)
+                    .lineLimit(1).minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                     .onLongPressGesture { if canMark { panel = .mark(field) } }
                 if canMark {
                     Button { panel = .mark(field) } label: {
                         HStack(spacing: 4) {
-                            if field == .in100 && score.bunkers[hole] { marker("B", count: 1, color: .brown) }
-                            marker("H", count: events.filter { $0.kind == .hazard }.count, color: .orange)
-                            marker("OB", count: events.filter { $0.kind == .ob }.count, color: .red)
-                            Label("Mark", systemImage: "plus.circle.fill")
-                                .font(.subheadline.bold())
+                            if field == .in100 && score.bunkers[hole] { marker("B", count: 1, color: palette.saddle) }
+                            marker("H", count: events.filter { $0.kind == .hazard }.count, color: palette.saddle)
+                            marker("OB", count: events.filter { $0.kind == .ob }.count, color: palette.claret)
+                            Label("Mark", systemImage: "plus")
+                                .clubLabel()
                                 .padding(.horizontal, 10).padding(.vertical, 6)
-                                .background(Color.accentColor.opacity(0.14), in: Capsule())
+                                .overlay { Capsule().strokeBorder(palette.accent, lineWidth: 1) }
                         }
                         .frame(minHeight: 44).contentShape(Rectangle())
                     }
@@ -262,8 +283,8 @@ struct ScoringView: View {
                 let size = min(80, geometry.size.height * 0.76)
                 let centerWidth = max(GolfSpace.target, size * 1.4)
                 Text("\(value)")
-                    .font(.system(size: size, weight: .heavy, design: .rounded).monospacedDigit())
-                    .foregroundStyle(preview ? Color.secondary : Color.primary)
+                    .font(.system(size: size, weight: .semibold, design: .serif).monospacedDigit())
+                    .foregroundStyle(preview ? palette.graphite : palette.ink)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
                     .gesture(LongPressGesture().exclusively(before: SpatialTapGesture()).onEnded { action in
@@ -295,14 +316,14 @@ struct ScoringView: View {
         }
         .padding(.horizontal, 6)
         .padding(.bottom, 10)
-        .golfSurface()
+        .golfSurface(palette)
     }
 
     @ViewBuilder
     private func marker(_ text: String, count: Int, color: Color) -> some View {
         if count > 0 {
             Text(count == 1 ? text : "\(count)\(text)")
-                .font(.caption.bold()).foregroundStyle(.primary)
+                .font(.caption.bold()).foregroundStyle(palette.ink)
                 .padding(5).background(color.opacity(0.25), in: Capsule())
         }
     }
@@ -316,10 +337,11 @@ struct ScoringView: View {
             GolfMetric("Total", "\(GolfStats.score(round, score))")
             Divider()
             GolfMetric("To Par", GolfStats.hasPar(round) ? GolfStats.formatToPar(delta) : "—")
-                .foregroundStyle(delta < 0 ? Color.green : delta > 0 ? Color.orange : Color.primary)
+                .foregroundStyle(palette.scoreInk(delta, doubleAt: 10))
         }
+        .foregroundStyle(palette.ink)
         .padding(.vertical, 8)
-        .golfSurface()
+        .golfSurface(palette)
     }
 
     private func nineStrip(_ round: GolfRound, score: GolfPlayerScore) -> some View {
@@ -339,18 +361,18 @@ struct ScoringView: View {
                     let number = round.courseHoleNumber(for: h)
                     let gross = GolfStats.holeScore(round, score, hole: h)
                     let diff = GolfStats.scoreVsPar(round, score, hole: h)
+                    let scoreInk = entered && round.par[h] > 0 ? palette.scoreInk(diff) : palette.ink
                     Button { go(to: h) } label: {
                         VStack(spacing: 3) {
                             Text("\(number)").font(.caption.bold())
                             Text(entered ? "\(gross)" : "·")
                                 .font(.body.bold()).lineLimit(1).minimumScaleFactor(0.7)
-                                .foregroundStyle(selected ? Color.white : scoreColor(diff))
+                                .foregroundStyle(selected ? palette.currentHoleInk : scoreInk)
                         }
                         .monospacedDigit()
                         .frame(maxWidth: .infinity, minHeight: 48)
-                        .foregroundStyle(selected ? Color.white : Color.primary)
-                        .background(selected ? Color.fairway : Color(.secondarySystemGroupedBackground),
-                                    in: RoundedRectangle(cornerRadius: 9))
+                        .foregroundStyle(selected ? palette.currentHoleInk : palette.ink)
+                        .background(selected ? palette.currentHoleFill : palette.stock, in: RoundedRectangle(cornerRadius: 4))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Hole \(number)")
@@ -359,12 +381,6 @@ struct ScoringView: View {
                 }
             }
         }
-    }
-
-    private func scoreColor(_ difference: Int) -> Color {
-        if difference < 0 { return .green }
-        if difference == 0 { return .primary }
-        return difference == 1 ? .orange : .red
     }
 
     private func adjust(_ field: GolfField, hole: Int, increase: Bool) {
@@ -407,7 +423,7 @@ struct ScoringView: View {
     private func fairwayPrompt(_ round: GolfRound, target: Int) -> some View {
         let hole = round.currentHole
         return VStack(spacing: 18) {
-            Text("Hole \(round.courseHoleNumber(for: hole)) · Fairway?").font(.title2.bold())
+            Text("Hole \(round.courseHoleNumber(for: hole)) · Fairway?").font(.club(.title2))
             HStack {
                 ForEach([GolfFairwayState.hit, .missed, .none], id: \.rawValue) { answer in
                     Button {
@@ -421,21 +437,24 @@ struct ScoringView: View {
                     } label: {
                         Text(answer == .hit ? "Hit" : answer == .missed ? "Missed" : "Skip")
                             .font(.headline).frame(maxWidth: .infinity, minHeight: 54)
-                            .background(answer == .hit ? Color.green.opacity(0.25) :
-                                answer == .missed ? Color.orange.opacity(0.3) : Color(.tertiarySystemFill),
-                                in: RoundedRectangle(cornerRadius: 14))
+                            .background(answer == .hit ? palette.accent.opacity(0.16) :
+                                answer == .missed ? palette.saddle.opacity(0.2) : palette.stock,
+                                in: RoundedRectangle(cornerRadius: 5))
                     }
                     .buttonStyle(.plain)
                 }
             }
         }
         .padding()
+        .foregroundStyle(palette.ink)
+        .presentationBackground(palette.paper)
         .presentationDetents([.height(190), .medium])
         .interactiveDismissDisabled()
     }
 }
 
 private struct MarkSheet: View {
+    @Environment(\.clubPalette) private var palette
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     let round: GolfRound
@@ -474,6 +493,7 @@ private struct MarkSheet: View {
                 } footer: {
                     Text(full ? "Limit reached for this hole." : "Adds one shot plus the penalty shown.")
                 }
+                .listRowBackground(palette.stock)
                 if field == .in100 {
                     Toggle(isOn: Binding(
                         get: { appState.activeRound?.players[slot].score.bunkers[hole] ?? false },
@@ -486,6 +506,8 @@ private struct MarkSheet: View {
                     )) {
                         Label("Greenside Bunker", systemImage: "mountain.2.fill")
                     }
+                    .tint(palette.isMonochrome ? Color(white: 0.4) : palette.fairway)
+                    .listRowBackground(palette.stock)
                 }
                 // Imported putt marks have no dedicated Mark button.
                 ForEach([field, GolfField.putts]) { marked in
@@ -498,9 +520,13 @@ private struct MarkSheet: View {
                         } label: {
                             Label("Undo \(event.kind.shortTag) on \(marked.shortName)", systemImage: "arrow.uturn.backward")
                         }
+                        .tint(palette.isMonochrome ? palette.claret : .red)
+                        .listRowBackground(palette.stock)
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .clubPage(palette)
             .navigationTitle("Mark · Hole \(round.courseHoleNumber(for: hole))")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }

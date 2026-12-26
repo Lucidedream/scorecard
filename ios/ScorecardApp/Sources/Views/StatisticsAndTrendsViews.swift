@@ -4,51 +4,39 @@ import SwiftUI
 
 // MARK: - Shared Formatting & Styling Helpers
 
-private func roundToParColor(_ value: Int) -> Color {
-    if value < 0 { return .green }
-    if value == 0 { return .teal }
-    if value >= 10 { return .red }
-    return .orange
-}
-
-private func holeToParColor(_ value: Int) -> Color {
-    if value < 0 { return .green }
-    if value == 0 { return .teal }
-    if value == 1 { return .orange }
-    return .red
-}
-
 private struct MetricCard: View {
+    @Environment(\.clubPalette) private var palette
     let title: String
     let value: String
     var subtitle: String?
-    var valueColor: Color = .primary
+    var valueColor: Color?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.graphite)
                 .lineLimit(1)
             Text(value)
-                .font(.system(size: 26, weight: .heavy, design: .rounded).monospacedDigit())
-                .foregroundStyle(valueColor)
+                .font(.club(.title).monospacedDigit())
+                .foregroundStyle(valueColor ?? palette.ink)
                 .minimumScaleFactor(0.75)
                 .lineLimit(1)
             if let subtitle {
                 Text(subtitle)
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.graphite)
                     .lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .golfSurface(palette)
     }
 }
 
 private struct AccuracyProgressCard: View {
+    @Environment(\.clubPalette) private var palette
     let title: String
     let systemImage: String
     let made: Int
@@ -71,18 +59,18 @@ private struct AccuracyProgressCard: View {
                     .foregroundStyle(tint)
                 Text(title)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.graphite)
                     .lineLimit(1)
             }
 
             HStack(alignment: .firstTextBaseline) {
                 Text(percent.map { "\($0)%" } ?? "—")
-                    .font(.system(size: 24, weight: .heavy, design: .rounded).monospacedDigit())
-                    .foregroundStyle(percent == nil ? .secondary : .primary)
+                    .font(.club(.title2).monospacedDigit())
+                    .foregroundStyle(percent == nil ? palette.graphite : palette.ink)
                 Spacer(minLength: 4)
                 Text(total > 0 ? "\(made)/\(total)" : "No data")
                     .font(.caption.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.graphite)
             }
 
             ProgressView(value: fraction, total: 1.0)
@@ -90,30 +78,32 @@ private struct AccuracyProgressCard: View {
                 .tint(total > 0 ? tint : Color(.tertiaryLabel))
         }
         .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .golfSurface(palette)
     }
 }
 
 private struct StatDetailRow: View {
+    @Environment(\.clubPalette) private var palette
     let label: String
     let value: String
-    var valueColor: Color = .primary
+    var valueColor: Color?
 
     var body: some View {
         HStack {
             Text(label)
                 .font(.subheadline)
-                .foregroundStyle(.primary)
+                .foregroundStyle(palette.ink)
             Spacer()
             Text(value)
                 .font(.subheadline.weight(.bold).monospacedDigit())
-                .foregroundStyle(valueColor)
+                .foregroundStyle(valueColor ?? palette.ink)
         }
         .padding(.vertical, 10)
     }
 }
 
 private struct InsightCard<Content: View>: View {
+    @Environment(\.clubPalette) private var palette
     let title: String
     var trailing: String?
     @ViewBuilder let content: Content
@@ -122,24 +112,27 @@ private struct InsightCard<Content: View>: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title)
-                    .font(.headline)
+                    .font(.club(.title3))
+                    .foregroundStyle(palette.ink)
                 Spacer()
                 if let trailing {
                     Text(trailing)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.graphite)
                 }
             }
+            Divider()
             content
         }
         .padding(16)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .golfSurface(palette)
     }
 }
 
 // MARK: - Round Statistics
 
 struct RoundStatisticsView: View {
+    @Environment(\.clubPalette) private var palette
     let round: GolfRound
     let playerSlot: Int
     @Environment(\.dismiss) private var dismiss
@@ -166,10 +159,10 @@ struct RoundStatisticsView: View {
         let penalties = GolfStats.penaltyTotal(round, s)
 
         let segments: [StrokeSegment] = [
-            StrokeSegment(id: "long", label: "To Score Zone", count: toScoreZone, color: .blue),
-            StrokeSegment(id: "short", label: "Short Game", count: shortGame, color: .teal),
-            StrokeSegment(id: "putts", label: "Putts", count: putts, color: .green),
-            StrokeSegment(id: "pen", label: "Penalties", count: penalties, color: .red),
+            StrokeSegment(id: "long", label: "To Score Zone", count: toScoreZone, color: palette.accent),
+            StrokeSegment(id: "short", label: "Short Game", count: shortGame, color: palette.ochre),
+            StrokeSegment(id: "putts", label: "Putts", count: putts, color: palette.puttSegment),
+            StrokeSegment(id: "pen", label: "Penalties", count: penalties, color: palette.penaltySegment),
         ]
         let totalSegments = segments.reduce(0) { $0 + $1.count }
 
@@ -196,7 +189,7 @@ struct RoundStatisticsView: View {
                         title: "To Par",
                         value: hasPar ? GolfStats.formatToPar(toParValue) : "—",
                         subtitle: hasPar ? (toParValue == 0 ? "Even" : (toParValue < 0 ? "Under par" : "Over par")) : "Par-free",
-                        valueColor: hasPar ? roundToParColor(toParValue) : .secondary
+                        valueColor: hasPar ? palette.scoreInk(toParValue, doubleAt: 10) : palette.graphite
                     )
                     MetricCard(
                         title: "Thru",
@@ -223,7 +216,7 @@ struct RoundStatisticsView: View {
                             .clipShape(Capsule())
                         } else {
                             Capsule()
-                                .fill(Color(.tertiarySystemFill))
+                                .fill(palette.wash)
                         }
                     }
                     .frame(height: 16)
@@ -239,12 +232,12 @@ struct RoundStatisticsView: View {
                                     .frame(width: 9, height: 9)
                                 Text(seg.label)
                                     .font(.caption.weight(.medium))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.graphite)
                                     .lineLimit(1)
                                 Spacer(minLength: 4)
                                 Text("\(seg.count)")
                                     .font(.caption.weight(.bold).monospacedDigit())
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(palette.ink)
                             }
                         }
                     }
@@ -260,28 +253,28 @@ struct RoundStatisticsView: View {
                         systemImage: "arrow.up.forward.circle.fill",
                         made: firHit,
                         total: firAns,
-                        tint: .green
+                        tint: palette.accent
                     )
                     AccuracyProgressCard(
                         title: "Greens (GIR)",
                         systemImage: "flag.circle.fill",
                         made: girHit,
                         total: girElig,
-                        tint: .teal
+                        tint: palette.sage
                     )
                     AccuracyProgressCard(
                         title: "Scrambling",
                         systemImage: "figure.golf",
                         made: scr,
                         total: scrCh,
-                        tint: .blue
+                        tint: palette.ink
                     )
                     AccuracyProgressCard(
                         title: "Sand Saves",
                         systemImage: "beach.umbrella.fill",
                         made: sand,
                         total: sandCh,
-                        tint: .orange
+                        tint: palette.saddle
                     )
                 }
 
@@ -290,25 +283,25 @@ struct RoundStatisticsView: View {
                     VStack(spacing: 0) {
                         StatDetailRow(label: "Total Putts", value: "\(putts)")
                         Divider()
-                        StatDetailRow(label: "1-Putts", value: "\(GolfStats.onePutts(round, s))", valueColor: .green)
+                        StatDetailRow(label: "1-Putts", value: "\(GolfStats.onePutts(round, s))", valueColor: palette.accent)
                         Divider()
                         let threePutts = GolfStats.threePutts(round, s)
                         StatDetailRow(
                             label: "3+ Putts",
                             value: "\(threePutts)",
-                            valueColor: threePutts > 0 ? .orange : .primary
+                            valueColor: threePutts > 0 ? palette.saddle : palette.ink
                         )
                         Divider()
                         let hazards = GolfStats.hazardsTotal(round, s)
-                        StatDetailRow(label: "Hazards", value: "\(hazards)", valueColor: hazards > 0 ? .orange : .primary)
+                        StatDetailRow(label: "Hazards", value: "\(hazards)", valueColor: hazards > 0 ? palette.saddle : palette.ink)
                         Divider()
                         let obs = GolfStats.obsTotal(round, s)
-                        StatDetailRow(label: "Out of Bounds", value: "\(obs)", valueColor: obs > 0 ? .red : .primary)
+                        StatDetailRow(label: "Out of Bounds", value: "\(obs)", valueColor: obs > 0 ? palette.claret : palette.ink)
                         Divider()
                         StatDetailRow(
                             label: "Penalty Strokes",
                             value: "\(penalties)",
-                            valueColor: penalties > 0 ? .red : .primary
+                            valueColor: penalties > 0 ? palette.claret : palette.ink
                         )
                     }
                 }
@@ -318,7 +311,7 @@ struct RoundStatisticsView: View {
                     InsightCard(title: "Worst Holes") {
                         HStack(spacing: 8) {
                             ForEach(worst, id: \.hole) { item in
-                                let badgeColor = holeToParColor(item.toPar)
+                                let badgeColor = palette.scoreInk(item.toPar)
                                 HStack(spacing: 5) {
                                     Text("H\(round.courseHoleNumber(for: item.hole))")
                                         .font(.subheadline.weight(.bold).monospacedDigit())
@@ -337,7 +330,7 @@ struct RoundStatisticsView: View {
             }
             .padding()
         }
-        .background(Color(.systemGroupedBackground))
+        .clubPage(palette)
         .navigationTitle("Statistics — \(player.name)")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -351,6 +344,7 @@ struct RoundStatisticsView: View {
 // MARK: - Trends View
 
 struct TrendsView: View {
+    @Environment(\.clubPalette) private var palette
     let rounds: [(round: GolfRound, slot: Int)]
 
     private struct TrendPoint: Identifiable {
@@ -404,19 +398,19 @@ struct TrendsView: View {
                             title: "Best 18",
                             value: summary.bestScore.map { "\($0)" } ?? "—",
                             subtitle: "\(summary.complete18Rounds) round\(summary.complete18Rounds == 1 ? "" : "s")",
-                            valueColor: .green
+                            valueColor: palette.accent
                         )
                         MetricCard(
                             title: "FIR %",
                             value: summary.firPercent.map { "\($0)%" } ?? "—",
                             subtitle: "Fairways Hit",
-                            valueColor: summary.firPercent == nil ? .secondary : .primary
+                            valueColor: summary.firPercent == nil ? palette.graphite : palette.ink
                         )
                         MetricCard(
                             title: "GIR %",
                             value: summary.girPercent.map { "\($0)%" } ?? "—",
                             subtitle: "Greens in Reg",
-                            valueColor: summary.girPercent == nil ? .secondary : .primary
+                            valueColor: summary.girPercent == nil ? palette.graphite : palette.ink
                         )
                     }
 
@@ -428,16 +422,16 @@ struct TrendsView: View {
                         Chart {
                             if let avg = summary.averageScore {
                                 RuleMark(y: .value("Average", avg))
-                                    .foregroundStyle(Color.secondary.opacity(0.65))
+                                    .foregroundStyle(palette.saddle)
                                     .lineStyle(StrokeStyle(lineWidth: 1.25, dash: [5, 4]))
                                     .annotation(position: .top, alignment: .trailing, spacing: 2) {
                                         Text(String(format: "Avg %.1f", avg))
                                             .font(.caption2.weight(.semibold).monospacedDigit())
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(palette.graphite)
                                             .padding(.horizontal, 6)
                                             .padding(.vertical, 2)
                                             .background(
-                                                Color(.secondarySystemGroupedBackground).opacity(0.9),
+                                                palette.stock.opacity(0.9),
                                                 in: Capsule()
                                             )
                                     }
@@ -452,7 +446,7 @@ struct TrendsView: View {
                                     )
                                     .foregroundStyle(
                                         LinearGradient(
-                                            colors: [Color.accentColor.opacity(0.24), Color.accentColor.opacity(0.01)],
+                                            colors: [palette.accent.opacity(0.24), palette.accent.opacity(0.01)],
                                             startPoint: .top,
                                             endPoint: .bottom
                                         )
@@ -463,7 +457,7 @@ struct TrendsView: View {
                                         x: .value("Round", pt.id),
                                         y: .value("Score", pt.score)
                                     )
-                                    .foregroundStyle(Color.accentColor)
+                                    .foregroundStyle(palette.accent)
                                     .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                                     .interpolationMethod(.catmullRom)
                                 }
@@ -472,12 +466,12 @@ struct TrendsView: View {
                                     x: .value("Round", pt.id),
                                     y: .value("Score", pt.score)
                                 )
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(palette.accent)
                                 .symbolSize(52)
                                 .annotation(position: .top, spacing: 5) {
                                     Text("\(pt.score)")
                                         .font(.caption2.weight(.bold).monospacedDigit())
-                                        .foregroundStyle(.primary)
+                                        .foregroundStyle(palette.ink)
                                 }
                             }
                         }
@@ -500,7 +494,7 @@ struct TrendsView: View {
                         .chartYAxis {
                             AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) {
                                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
-                                    .foregroundStyle(Color(.separator).opacity(0.4))
+                                    .foregroundStyle(palette.rule)
                                 AxisValueLabel()
                                     .font(.caption2.monospacedDigit())
                             }
@@ -517,17 +511,19 @@ struct TrendsView: View {
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(item.course)
                                             .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(palette.ink)
                                             .lineLimit(1)
                                         Text(item.date)
                                             .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(palette.graphite)
                                     }
                                     Spacer()
                                     HStack(spacing: 8) {
                                         Text("\(item.score)")
-                                            .font(.title3.weight(.heavy).monospacedDigit())
+                                            .font(.club(.title3).monospacedDigit())
+                                            .foregroundStyle(palette.ink)
                                         if let tp = item.toPar {
-                                            let color = roundToParColor(tp)
+                                            let color = palette.scoreInk(tp, doubleAt: 10)
                                             Text(GolfStats.formatToPar(tp))
                                                 .font(.caption.weight(.bold).monospacedDigit())
                                                 .foregroundStyle(color)
@@ -545,7 +541,7 @@ struct TrendsView: View {
                 }
                 .padding()
             }
-            .background(Color(.systemGroupedBackground))
+            .background(palette.paper)
         }
     }
 
@@ -562,6 +558,7 @@ struct TrendsView: View {
 // MARK: - Career Stats View
 
 struct CareerStatsView: View {
+    @Environment(\.clubPalette) private var palette
     let rounds: [(round: GolfRound, slot: Int)]
 
     private struct DistributionBucket: Identifiable {
@@ -595,14 +592,9 @@ struct CareerStatsView: View {
 
             let totalDistHoles = tally.distribution.reduce(0, +)
             let labels = ["Eagle+", "Birdie", "Par", "Bogey", "Double", "Triple+"]
-            let colors: [Color] = [
-                Color(red: 0.78, green: 0.60, blue: 0.10), // Gold
-                .green,
-                .teal,
-                Color(red: 0.92, green: 0.66, blue: 0.14), // Amber
-                .orange,
-                .red,
-            ]
+            let colors: [Color] = palette.theme.isMajor
+                ? (-2...3).map { palette.scoreInk($0) }
+                : [palette.sage, palette.accent, palette.ink, palette.ochre, palette.saddle, palette.claret]
             let buckets: [DistributionBucket] = (0..<6).map { idx in
                 let count = tally.distribution[idx]
                 return DistributionBucket(
@@ -633,11 +625,7 @@ struct CareerStatsView: View {
                             title: "Avg To Par",
                             value: avgToPar.map { String(format: "%+.1f", $0) } ?? "—",
                             subtitle: tally.parRounds > 0 ? "\(tally.parRounds) par rds" : "Par-free",
-                            valueColor: avgToPar.map {
-                                if $0 < 0 { return .green }
-                                if $0 == 0 { return .teal }
-                                return .orange
-                            } ?? .secondary
+                            valueColor: tally.parRounds > 0 ? palette.scoreInk(tally.toParTotal.signum()) : palette.graphite
                         )
                     }
 
@@ -656,7 +644,7 @@ struct CareerStatsView: View {
                             .annotation(position: .trailing, alignment: .leading, spacing: 6) {
                                 Text("\(bucket.count) (\(bucket.percent)%)")
                                     .font(.caption.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.graphite)
                             }
                         }
                         .chartXScale(domain: 0...(Double(maxBucket) * 1.42))
@@ -667,7 +655,7 @@ struct CareerStatsView: View {
                                     if let label = value.as(String.self) {
                                         Text(label)
                                             .font(.caption.weight(.semibold))
-                                            .foregroundStyle(.primary)
+                                            .foregroundStyle(palette.ink)
                                     }
                                 }
                             }
@@ -686,7 +674,7 @@ struct CareerStatsView: View {
                                 title: "Par \(idx + 3) Avg",
                                 value: val,
                                 subtitle: holes > 0 ? "\(holes) holes" : "No data",
-                                valueColor: holes > 0 ? .primary : .secondary
+                                valueColor: holes > 0 ? palette.ink : palette.graphite
                             )
                         }
                     }
@@ -698,20 +686,20 @@ struct CareerStatsView: View {
                                 label: "Scrambling",
                                 made: tally.scrambles,
                                 total: tally.scrambleChances,
-                                tint: .blue
+                                tint: palette.ink
                             )
                             careerProgressRow(
                                 label: "Sand Saves",
                                 made: tally.sandSaves,
                                 total: tally.sandSaveChances,
-                                tint: .orange
+                                tint: palette.saddle
                             )
                             careerPuttsOnGirRow(putts: tally.puttsOnGir, girHoles: tally.girHoles)
                             careerProgressRow(
                                 label: "3-Putt Rate",
                                 made: tally.threePuttHoles,
                                 total: tally.holesPlayed,
-                                tint: .red
+                                tint: palette.claret
                             )
                         }
                     }
@@ -727,42 +715,42 @@ struct CareerStatsView: View {
                                 value: tally.lowestRound > 0 ? "\(tally.lowestRound)" : "—",
                                 detail: tally.lowestRound > 0 ? tally.lowestCourse : "No record",
                                 icon: "trophy.fill",
-                                tint: .yellow
+                                tint: palette.saddle
                             )
                             recordTile(
                                 title: "Lowest 9",
                                 value: tally.lowestNine > 0 ? "\(tally.lowestNine)" : "—",
                                 detail: "Single nine",
                                 icon: "star.fill",
-                                tint: .green
+                                tint: palette.accent
                             )
                             recordTile(
                                 title: "Fewest Putts",
                                 value: tally.fewestPutts > 0 ? "\(tally.fewestPutts)" : "—",
                                 detail: "18-hole round",
                                 icon: "flag.fill",
-                                tint: .teal
+                                tint: palette.sage
                             )
                             recordTile(
                                 title: "Most Pars",
                                 value: "\(tally.mostPars)",
                                 detail: "In one round",
                                 icon: "checkmark.seal.fill",
-                                tint: .blue
+                                tint: palette.ink
                             )
                             recordTile(
                                 title: "Bogey-Free",
                                 value: "\(tally.longestBogeyFreeRun)",
                                 detail: tally.longestBogeyFreeRun == 1 ? "1 hole streak" : "Hole streak",
                                 icon: "flame.fill",
-                                tint: .orange
+                                tint: palette.saddle
                             )
                         }
                     }
                 }
                 .padding()
             }
-            .background(Color(.systemGroupedBackground))
+            .background(palette.paper)
         }
     }
 
@@ -778,7 +766,7 @@ struct CareerStatsView: View {
                 Spacer()
                 Text(detail)
                     .font(.subheadline.weight(.bold).monospacedDigit())
-                    .foregroundStyle(total > 0 ? .primary : .secondary)
+                    .foregroundStyle(total > 0 ? palette.ink : palette.graphite)
             }
             ProgressView(value: fraction, total: 1.0)
                 .progressViewStyle(.linear)
@@ -797,11 +785,11 @@ struct CareerStatsView: View {
                 Spacer()
                 Text(avg.map { String(format: "%.2f (%d GIR)", $0, girHoles) } ?? "—")
                     .font(.subheadline.weight(.bold).monospacedDigit())
-                    .foregroundStyle(avg == nil ? .secondary : .primary)
+                    .foregroundStyle(avg == nil ? palette.graphite : palette.ink)
             }
             ProgressView(value: fraction, total: 1.0)
                 .progressViewStyle(.linear)
-                .tint(avg == nil ? Color(.tertiaryLabel) : .teal)
+                .tint(avg == nil ? Color(.tertiaryLabel) : palette.accent)
         }
     }
 
@@ -813,19 +801,19 @@ struct CareerStatsView: View {
                     .foregroundStyle(tint)
                 Text(title)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.graphite)
                     .lineLimit(1)
             }
             Text(value)
-                .font(.system(size: 24, weight: .heavy, design: .rounded).monospacedDigit())
-                .foregroundStyle(.primary)
+                .font(.club(.title2).monospacedDigit())
+                .foregroundStyle(palette.ink)
             Text(detail)
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.graphite)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(palette.paper, in: RoundedRectangle(cornerRadius: 4))
     }
 }

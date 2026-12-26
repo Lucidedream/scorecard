@@ -3,6 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct NewRoundView: View {
+    @Environment(\.clubPalette) private var palette
     @Environment(AppState.self) private var appState
     let onRoundStarted: () -> Void
 
@@ -23,6 +24,7 @@ struct NewRoundView: View {
                     ForEach(appState.recentCourses) { course in
                         courseRow(course)
                     }
+                    .listRowBackground(palette.stock)
                 }
             }
 
@@ -33,9 +35,11 @@ struct NewRoundView: View {
                     ForEach(matches) { course in
                         courseRow(course)
                     }
+                    .listRowBackground(palette.stock)
                 }
             }
         }
+        .clubList(palette)
         .searchable(text: $searchText, prompt: "Search courses")
         .navigationTitle("New Round")
         .toolbar {
@@ -54,7 +58,7 @@ struct NewRoundView: View {
             switch result {
             case .success(let url):
                 do {
-                    importMessage = try appState.importJsonFile(from: url)
+                    importMessage = try appState.importJsonFile(from: url, theme: palette.theme)
                 } catch {
                     importMessage = error.localizedDescription
                 }
@@ -76,26 +80,26 @@ struct NewRoundView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(course.name)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
+                        .font(.club(.title3))
+                        .foregroundStyle(palette.ink)
                     Text("\(course.holeCount) holes · \(course.tees.map(\.name).joined(separator: " / "))")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.graphite)
                 }
                 Spacer()
                 if course.defaultPar > 0 && course.nines.count <= 2 {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text("\(course.defaultPar)")
-                            .font(.title3.weight(.bold).monospacedDigit())
-                            .foregroundStyle(.primary)
+                            .font(.club(.title2).monospacedDigit())
+                            .foregroundStyle(palette.accent)
                         Text("par")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(palette.graphite)
                     }
                 }
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(palette.graphite)
             }
             .padding(.vertical, 4)
         }
@@ -103,6 +107,7 @@ struct NewRoundView: View {
 }
 
 struct RoundSetupView: View {
+    @Environment(\.clubPalette) private var palette
     @Environment(AppState.self) private var appState
     let course: GolfCourse
     let onStart: () -> Void
@@ -133,24 +138,23 @@ struct RoundSetupView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(course.name).font(.title.bold())
-                    Text(selectedNineIndices.map { course.nines[$0].name }.joined(separator: " → "))
+                    Text(course.name).font(.club(.title))
+                    Text(selectedNineIndices.map { course.nines[$0].name }.joined(separator: " → ")).clubLabel()
                     Text("\(selectedNineIndices.count * 9) holes · \(roundPar == 0 ? "Par-free" : "Par \(roundPar)")")
                         .font(.headline)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
-                .foregroundStyle(.white)
-                .background(Color.fairway.gradient, in: RoundedRectangle(cornerRadius: 18))
+                .padding(20)
+                .clubCover(palette)
                 if course.nines.count > 1 {
                     VStack(alignment: .leading, spacing: 10) {
                         nineChoices(front: true)
                         Divider()
                         nineChoices(front: false)
                     }
-                    .padding().golfSurface()
+                    .padding().golfSurface(palette)
                 }
-                Text("Players").font(.headline)
+                Text("Players").font(.club(.title3)).foregroundStyle(palette.ink)
                 Picker("Player Count", selection: $playerCount) {
                     ForEach(1...GolfLimits.maxPlayers, id: \.self) { count in
                         Text("\(count)").tag(count)
@@ -163,17 +167,18 @@ struct RoundSetupView: View {
                         HStack {
                             Text("P\(slot + 1)")
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.saddle)
                                 .frame(width: 24, alignment: .leading)
                             TextField(GolfLimits.defaultPlayerNames[slot], text: $names[slot])
                                 .textInputAutocapitalization(.words)
                                 .autocorrectionDisabled()
-                                .font(.headline)
-                            Image(systemName: "pencil").foregroundStyle(.secondary)
+                                .font(.club(.headline))
+                                .foregroundStyle(palette.ink)
+                            Image(systemName: "pencil").foregroundStyle(palette.graphite)
                         }
                         if nameTooLong(slot) {
                             Text("Use a shorter name (23 UTF-8 bytes maximum for X4 Pro).")
-                                .font(.caption).foregroundStyle(.red)
+                                .font(.caption).foregroundStyle(palette.claret)
                         }
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack {
@@ -187,13 +192,13 @@ struct RoundSetupView: View {
                             }
                         }
                     }
-                    .padding().golfSurface()
+                    .padding().golfSurface(palette)
                 }
             }
             .padding()
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Color(.systemGroupedBackground))
+        .clubPage(palette)
         .navigationTitle("Round Setup")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
@@ -206,13 +211,14 @@ struct RoundSetupView: View {
                 onStart()
             } label: {
                 Label("Start Round", systemImage: "flag.fill")
-                    .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                    .font(.club(.title3)).frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
-            .tint(.fairway)
+            .buttonBorderShape(.roundedRectangle(radius: 5))
+            .tint(palette.fairway)
             .disabled((0..<playerCount).contains(where: nameTooLong) || appState.activeRound != nil)
             .padding()
-            .background(.bar)
+            .background(palette.paper)
         }
     }
 
@@ -222,7 +228,7 @@ struct RoundSetupView: View {
 
     private func nineChoices(front: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(front ? "Front 9" : "Back 9").font(.headline)
+            Text(front ? "Front 9" : "Back 9").clubLabel().foregroundStyle(palette.graphite)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     if !front {
@@ -249,8 +255,9 @@ struct RoundSetupView: View {
         Button(action: action) {
             Text(text).font(.subheadline.bold()).monospacedDigit()
                 .padding(.horizontal, 14).frame(minHeight: 44)
-                .foregroundStyle(selected ? Color.white : Color.primary)
-                .background(selected ? Color.fairway : Color(.tertiarySystemFill), in: Capsule())
+                .foregroundStyle(selected ? palette.paper : palette.ink)
+                .background(selected ? palette.accent : palette.wash, in: RoundedRectangle(cornerRadius: 5))
+                .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(palette.rule, lineWidth: 0.6) }
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])

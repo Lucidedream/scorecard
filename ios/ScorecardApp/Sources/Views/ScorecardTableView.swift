@@ -1,15 +1,33 @@
 import ScorecardCore
 import SwiftUI
+import UIKit
+
+private struct CardShareSheet: UIViewControllerRepresentable, Identifiable {
+    let id = UUID()
+    let image: UIImage
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [image], applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
 
 /// The paper card: holes run across, one row per player.
 struct ScorecardTableView: View {
+    @Environment(\.clubPalette) private var palette
     let round: GolfRound
+    let edition: CardEdition?
     var onSelectHole: ((Int) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.displayScale) private var displayScale
 
-    init(round: GolfRound, onSelectHole: ((Int) -> Void)? = nil) {
+    @State private var shareSheet: CardShareSheet?
+    @State private var exportFailed = false
+
+    init(round: GolfRound, edition: CardEdition? = nil, onSelectHole: ((Int) -> Void)? = nil) {
         self.round = round
+        self.edition = edition
         self.onSelectHole = onSelectHole
     }
 
@@ -42,9 +60,44 @@ struct ScorecardTableView: View {
                 ScrollView { card(landscape: landscape) }
             }
         }
+        .foregroundStyle(palette.ink)
+        .clubPage(palette)
         .navigationTitle("Scorecard")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { Button("Done") { dismiss() } }
+        .toolbar {
+            if onSelectHole == nil {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Share Scorecard Image", systemImage: "square.and.arrow.up", action: shareImage)
+                }
+            }
+            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+        }
+        .sheet(item: $shareSheet) { $0 }
+        .alert("Couldn’t render scorecard", isPresented: $exportFailed) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    private func shareImage() {
+        // Render the paper, not the current viewport, so scrolling and rotation never crop the export.
+        let print = card(landscape: false)
+            .frame(width: 440)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(14)
+            .foregroundStyle(palette.ink)
+            .background(palette.paper)
+            .overlay { Rectangle().inset(by: 6).stroke(palette.accent, lineWidth: 1) }
+            .environment(\.clubPalette, palette)
+            .environment(\.colorScheme, .light)
+            .environment(\.dynamicTypeSize, .large)
+            .environment(\.displayScale, 3)
+        let renderer = ImageRenderer(content: print)
+        renderer.scale = 3
+        guard let image = renderer.uiImage else {
+            exportFailed = true
+            return
+        }
+        shareSheet = CardShareSheet(image: image)
     }
 
     private func card(landscape: Bool) -> some View {
@@ -59,16 +112,36 @@ struct ScorecardTableView: View {
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 4)
+        .background {
+            if edition != nil { palette.printTexture.opacity(0.38) }
+        }
     }
 
     private var heading: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(round.courseName).font(.headline).foregroundStyle(Color.primary)
-            Text(round.dateString ?? "Undated")
+        VStack(alignment: .leading, spacing: 4) {
+            if let edition {
+                Text(edition.imprint).clubLabel().foregroundStyle(palette.accent)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: palette.theme.isMajor ? .center : .firstTextBaseline) {
+                    palette.emblem(size: 20)
+                    Text(round.courseName).font(palette.displayFont(.title2)).foregroundStyle(palette.ink).fixedSize()
+                    Spacer()
+                    Text(round.dateString ?? "Undated").monospacedDigit().fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(round.courseName).font(palette.displayFont(.headline)).foregroundStyle(palette.ink)
+                    HStack(spacing: 6) {
+                        palette.emblem(size: 16)
+                        Text(round.dateString ?? "Undated").monospacedDigit()
+                    }
+                }
+            }
             Text(slots.map { "\(round.players[$0].name), \(round.players[$0].tee)" }.joined(separator: " · "))
         }
         .font(.footnote)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(palette.graphite)
+        .padding(.horizontal, GolfSpace.margin)
     }
 
     private var roundTotals: some View {
@@ -79,8 +152,8 @@ struct ScorecardTableView: View {
                 Text("Gross").gridColumnAlignment(.trailing)
                 if hasPar { Text("To Par").gridColumnAlignment(.trailing) }
             }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.secondary)
+            .clubLabel()
+            .foregroundStyle(palette.graphite)
             ForEach(slots, id: \.self) { slot in
                 let player = round.players[slot]
                 let score = player.score
@@ -90,18 +163,26 @@ struct ScorecardTableView: View {
                     Text(player.name)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Text(played ? "\(GolfStats.score(round, score))" : "—")
-                        .font(.title3.bold())
+                        .font(.club(.title2))
                     if hasPar {
                         Text(played ? GolfStats.toParWords(GolfStats.toPar(round, score)) : "—")
+                            .foregroundStyle(played ? palette.scoreInk(GolfStats.toPar(round, score), doubleAt: 10) : palette.graphite)
                     }
                 }
-                .font(.body.weight(.semibold))
+                .font(.club(.body))
                 .accessibilityElement(children: .combine)
             }
         }
         .monospacedDigit()
         .padding(.horizontal, GolfSpace.margin)
-        .padding(.vertical, 6)
+        .padding(.vertical, 10)
+        .background {
+            if edition != nil {
+                palette.emblem(size: 124).opacity(0.07)
+            }
+        }
+        .background(palette.stock)
+        .clipped()
     }
 
     private func blocks(landscape: Bool) -> [[Column]] {
@@ -168,7 +249,7 @@ struct ScorecardTableView: View {
     @ViewBuilder
     private func label(_ row: Row) -> some View {
         switch row {
-        case .hole: small("HOLE")
+        case .hole: small("HOLE", heading: true)
         case .yards: small("YARDS")
         case .si: small("SI")
         case .par: small("PAR")
@@ -217,7 +298,7 @@ struct ScorecardTableView: View {
                 // The margin keeps outlines in neighbouring holes apart.
                 cell(row, column, markSide: max(0, min(width - 3, height - 4, 48)))
                     .frame(width: width, height: height)
-                    .background(isCurrentHeading(row, column) ? Color.fairway : band(row))
+                    .background(isCurrentHeading(row, column) ? palette.currentHoleFill : band(row))
                     .overlay(alignment: .bottom) { hairline }
             }
         }
@@ -232,7 +313,7 @@ struct ScorecardTableView: View {
             case .hole:
                 Text("\(round.courseHoleNumber(for: hole))")
                     .font(.footnote.weight(.bold).monospacedDigit())
-                    .foregroundStyle(isCurrentHeading(row, column) ? Color.white : Color.primary)
+                    .foregroundStyle(isCurrentHeading(row, column) ? palette.currentHoleInk : headingInk)
             case .yards: small("\(yards?[hole] ?? 0)")
             case .si: small(round.si[hole] > 0 ? "\(round.si[hole])" : "·")
             case .par: Text("\(round.par[hole])").font(.footnote.monospacedDigit())
@@ -242,12 +323,12 @@ struct ScorecardTableView: View {
                     ScoreMark(gross: GolfStats.holeScore(round, score, hole: hole),
                               par: round.par[hole], side: markSide)
                 } else {
-                    Text("·").foregroundStyle(.secondary)
+                    Text("·").foregroundStyle(palette.graphite)
                 }
             }
         case .total(let name, let holes):
             switch row {
-            case .hole: small(name)
+            case .hole: small(name, heading: true)
             case .yards: small("\(holes.reduce(0) { $0 + (yards?[$1] ?? 0) })")
             case .si: Color.clear
             case .par:
@@ -261,10 +342,12 @@ struct ScorecardTableView: View {
         }
     }
 
-    private func small(_ text: String) -> some View {
+    private var headingInk: Color { palette.theme.isMajor ? palette.linen : palette.ink }
+
+    private func small(_ text: String, heading: Bool = false) -> some View {
         Text(text)
             .font(.caption2.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(heading && palette.theme.isMajor ? palette.linen : palette.graphite)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
     }
@@ -275,16 +358,18 @@ struct ScorecardTableView: View {
     }
 
     private func band(_ row: Row) -> Color {
-        if case .par = row { return Color.primary.opacity(0.07) }
+        if case .hole = row, palette.theme.isMajor { return palette.fairway }
+        if case .par = row { return palette.accent.opacity(0.09) }
+        if case .player = row { return palette.stock }
         return Color.clear
     }
 
     private var hairline: some View {
-        Rectangle().fill(Color(.separator)).frame(height: 1 / displayScale)
+        Rectangle().fill(palette.rule).frame(height: 1 / displayScale)
     }
 
     private var heavyRule: some View {
-        Rectangle().fill(Color.primary.opacity(0.55))
+        Rectangle().fill(palette.accent.opacity(0.75))
     }
 
     private func total(_ slot: Int, holes: Range<Int>) -> String {
@@ -322,37 +407,67 @@ struct ScorecardTableView: View {
 }
 
 struct RoundSummaryView: View {
+    @Environment(\.clubPalette) private var palette
     let entry: ArchivedRoundEntry
     let onDone: () -> Void
     @ScaledMetric(relativeTo: .largeTitle) private var scoreSize: CGFloat = 72
     @State private var showShare = false
+    @State private var showCard = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
                 VStack(spacing: 2) {
-                    Text(entry.round.courseName).font(.title3.weight(.semibold))
-                    Text(entry.round.dateString ?? "Undated").font(.caption).foregroundStyle(.secondary)
+                    if palette.theme.isMajor {
+                        palette.emblem(size: 36).padding(.bottom, 6)
+                    }
+                    Text(entry.round.courseName).font(palette.displayFont(.title))
+                    Text(entry.round.dateString ?? "Undated").clubLabel().foregroundStyle(palette.graphite)
+                    if let edition = entry.edition {
+                        Text(edition.imprint).font(.caption).foregroundStyle(palette.accent)
+                    }
                 }
                 ForEach(entry.round.enabledPlayerSlots, id: \.self) { slot in
                     Divider()
                     summary(entry.round, player: entry.round.players[slot])
+                    if let major = MajorPassport.stamp(for: entry.round, slot: slot,
+                                                        through: GolfDateCodec.today(calendar: Calendar(identifier: .gregorian))) {
+                        HStack {
+                            MajorStamp(major: major, earned: true, size: 36)
+                            Text("\(ClubTheme.forMajor(major).tournamentName) stamp earned")
+                                .font(.subheadline.weight(.medium))
+                        }
+                    }
                 }
             }
             .padding()
         }
+        .clubPage(palette)
+        .foregroundStyle(palette.ink)
         .navigationTitle("Round Complete")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Done", action: onDone) }
         .safeAreaInset(edge: .bottom) {
-            Button { showShare = true } label: {
-                Label("Share Report", systemImage: "square.and.arrow.up")
-                    .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+            HStack {
+                Button { showCard = true } label: {
+                    Label("View Card", systemImage: "tablecells")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(palette.fairway)
+                Button { showShare = true } label: {
+                    Label("Share Report", systemImage: "square.and.arrow.up")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.fairway)
+            .font(.subheadline.weight(.semibold))
+            .buttonBorderShape(.roundedRectangle(radius: 5))
             .padding()
-            .background(.bar)
+            .background(palette.paper)
+        }
+        .fullScreenCover(isPresented: $showCard) {
+            NavigationStack { ScorecardTableView(round: entry.round, edition: entry.edition) }
         }
         .sheet(isPresented: $showShare) {
             NavigationStack { ShareRoundSheet(round: entry.round) }
@@ -363,18 +478,21 @@ struct RoundSummaryView: View {
         let score = player.score
         return VStack(spacing: 16) {
             VStack(spacing: 0) {
-                Text(player.name).font(.title3.weight(.semibold))
+                Text(player.name).font(.club(.title3))
                 Text("\(GolfStats.score(round, score))")
-                    .font(.system(size: scoreSize, weight: .semibold).monospacedDigit())
+                    .font(.system(size: scoreSize, weight: .semibold, design: .serif).monospacedDigit())
+                    .foregroundStyle(palette.accent)
                 if GolfStats.hasPar(round) {
-                    Text(GolfStats.toParWords(GolfStats.toPar(round, score))).font(.title3)
+                    let delta = GolfStats.toPar(round, score)
+                    Text(GolfStats.toParWords(delta)).font(.title3)
+                        .foregroundStyle(palette.theme.isMajor ? palette.scoreInk(delta) : palette.ink)
                 }
                 Text("\(player.tee) · Thru \(GolfStats.thru(round, score))/\(round.holeCount)")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(palette.graphite)
             }
             .accessibilityElement(children: .combine)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 16) {
-                GolfMetric("Out 100", "\(GolfStats.longTotal(round, score))")
+                GolfMetric(GolfField.out100.displayName, "\(GolfStats.longTotal(round, score))")
                 GolfMetric("In 100", "\(GolfStats.in100Total(round, score))")
                 GolfMetric("Putts", "\(GolfStats.puttsTotal(round, score))")
                 GolfMetric("FIR", ratio(GolfStats.fairwaysHit(round, score), GolfStats.fairwaysAnswered(round, score)))
@@ -390,6 +508,7 @@ struct RoundSummaryView: View {
 }
 
 struct HoleReviewView: View {
+    @Environment(\.clubPalette) private var palette
     let round: GolfRound
     let playerSlot: Int
     @Environment(\.dismiss) private var dismiss
@@ -404,10 +523,10 @@ struct HoleReviewView: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Hole \(round.courseHoleNumber(for: h))\(par > 0 ? " · Par \(par)" : "")")
-                        .font(.body.weight(.semibold))
+                        .font(.club(.headline))
                     Group {
                         if entered {
-                            Text("Putts \(score.putts[h]) · In 100 \(score.in100[h]) · Out 100 \(score.out100[h])")
+                            Text("Putts \(score.putts[h]) · In 100 \(score.in100[h]) · To Score Zone \(score.out100[h])")
                             let detail = notes(score, hole: h, par: par)
                             if !detail.isEmpty { Text(detail) }
                         } else {
@@ -415,18 +534,20 @@ struct HoleReviewView: View {
                         }
                     }
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.graphite)
                 }
                 Spacer()
                 if entered {
                     ScoreMark(gross: GolfStats.holeScore(round, score, hole: h), par: par, side: markSide)
                 } else {
-                    Text("·").foregroundStyle(.secondary).frame(width: markSide)
+                    Text("·").foregroundStyle(palette.graphite).frame(width: markSide)
                         .accessibilityHidden(true)
                 }
             }
+            .listRowBackground(palette.stock)
         }
-        .listStyle(.plain)
+        .foregroundStyle(palette.ink)
+        .clubList(palette)
         .navigationTitle("Hole by Hole · \(player.name)")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Done") { dismiss() } }

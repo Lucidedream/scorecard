@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		4F4D40C853834BB9BD89DF21 /* ClubhouseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46633BA550074D9E904CA0A3 /* ClubhouseView.swift */; };
 		7B2D94E16C0A4F5E9A31D801 /* GolfDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2D94E16C0A4F5E9A31D802 /* GolfDesign.swift */; };
 		3767E7AF1E6845178671D7C1 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61E2E417022B4878A940B41B /* HomeView.swift */; };
 		56BEBB72C4674430A12226C5 /* ScoringView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50E2AE4E1C824F53B0671489 /* ScoringView.swift */; };
@@ -22,6 +23,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		46633BA550074D9E904CA0A3 /* ClubhouseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubhouseView.swift; sourceTree = "<group>"; };
 		00740000898C49CEB57C1875 /* CoursesAndImportViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoursesAndImportViews.swift; sourceTree = "<group>"; };
 		07410A20581747D4A7106827 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		28D9E52F49244AD591F6F543 /* Scorecard.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Scorecard.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -62,6 +64,7 @@
 			children = (
 				7B2D94E16C0A4F5E9A31D802 /* GolfDesign.swift */,
 				61E2E417022B4878A940B41B /* HomeView.swift */,
+				46633BA550074D9E904CA0A3 /* ClubhouseView.swift */,
 				C2F0589465B844889A6F183C /* NewRoundView.swift */,
 				50E2AE4E1C824F53B0671489 /* ScoringView.swift */,
 				6A447AB641F643D294C5BB37 /* ScorecardTableView.swift */,
@@ -179,6 +182,7 @@
 				C17B96F1103E45D0A47BF187 /* AppState.swift in Sources */,
 				7B2D94E16C0A4F5E9A31D801 /* GolfDesign.swift in Sources */,
 				3767E7AF1E6845178671D7C1 /* HomeView.swift in Sources */,
+				4F4D40C853834BB9BD89DF21 /* ClubhouseView.swift in Sources */,
 				7E07D12449FF4A39BD90629B /* NewRoundView.swift in Sources */,
 				56BEBB72C4674430A12226C5 /* ScoringView.swift in Sources */,
 				9F4B1E2BAD5B4DEA8E30C4FF /* ScorecardTableView.swift in Sources */,
@@ -194,6 +198,7 @@
 		677CE14A108C443B941F5836 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "MastersIcon PgaIcon UsIcon LinksIcon";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_ENABLE_OBJC_WEAK = YES;
@@ -209,6 +214,7 @@
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.lucidedream.scorecard;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SCORECARD_DISPLAY_NAME = Clubhouse;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -310,6 +316,7 @@
 		9E84F5AE60A041979AA280B6 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "MastersIcon PgaIcon UsIcon LinksIcon";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_ENABLE_OBJC_WEAK = YES;
@@ -325,6 +332,7 @@
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.lucidedream.scorecard;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SCORECARD_DISPLAY_NAME = Clubhouse;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;

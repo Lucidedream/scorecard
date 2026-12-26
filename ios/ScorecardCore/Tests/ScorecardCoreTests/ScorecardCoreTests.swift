@@ -3,6 +3,180 @@ import XCTest
 @testable import ScorecardCore
 
 final class ScorecardCoreTests: XCTestCase {
+    func testClosestMajorChangesAtRoundMidpointsAcrossSeasons() throws {
+        let utc = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let dates = ISO8601DateFormatter()
+        dates.formatOptions = [.withFullDate]
+        let cases: [(String, GolfMajor)] = [
+            ("2026-11-27", .theOpen), ("2026-11-28", .masters),
+            ("2026-12-26", .masters), ("2027-01-01", .masters),
+            ("2027-04-30", .masters), ("2027-05-01", .pgaChampionship),
+            ("2027-06-04", .pgaChampionship), ("2027-06-05", .usOpen),
+            ("2027-07-02", .usOpen), ("2027-07-03", .theOpen),
+            ("2028-07-10", .usOpen), ("2028-07-11", .theOpen),
+            ("2028-12-04", .theOpen), ("2028-12-05", .masters)
+        ]
+        for (day, expected) in cases {
+            let date = try XCTUnwrap(dates.date(from: day))
+            XCTAssertEqual(GolfMajor.closest(to: date, timeZone: utc), expected, day)
+        }
+    }
+
+    func testClosestMajorUsesLocalMidnightAndPrefersUpcomingOnTie() throws {
+        // April 28 is 16 days after the 2026 Masters and 16 days before the PGA.
+        let instant = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-04-27T16:00:00Z"))
+        let local = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        let us = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        XCTAssertEqual(GolfMajor.closest(to: instant.addingTimeInterval(-1), timeZone: local), .masters)
+        XCTAssertEqual(GolfMajor.closest(to: instant, timeZone: local), .pgaChampionship)
+        XCTAssertEqual(GolfMajor.closest(to: instant, timeZone: us), .masters)
+    }
+
+    func testMajorCountdownUsesLocalDaysAndRollsOverAfterSunday() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let dates = ISO8601DateFormatter()
+        func masters(_ instant: String) throws -> GolfMajor.Tournament {
+            let date = try XCTUnwrap(dates.date(from: instant))
+            return try XCTUnwrap(GolfMajor.masters.currentOrNext(on: date, timeZone: zone))
+        }
+
+        let winter = try masters("2026-12-26T21:00:00Z")
+        XCTAssertEqual(winter.status, .countdown(days: 103))
+        XCTAssertEqual(winter.openingDay, dates.date(from: "2027-04-08T04:00:00Z"))
+        XCTAssertEqual(winter.finalDay, dates.date(from: "2027-04-11T04:00:00Z"))
+        XCTAssertEqual(try masters("2027-04-08T03:59:59Z").status, .countdown(days: 1))
+        XCTAssertEqual(try masters("2027-04-08T04:00:00Z").status, .round(1))
+        XCTAssertEqual(try masters("2027-04-10T12:00:00Z").status, .round(3))
+        XCTAssertEqual(try masters("2027-04-12T03:59:59Z").status, .round(4))
+        XCTAssertEqual(try masters("2027-04-12T04:00:00Z").openingDay, dates.date(from: "2028-04-06T04:00:00Z"))
+    }
+
+    func testMajorVenueFollowsTheCountdownSeason() throws {
+        let utc = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let dates = ISO8601DateFormatter()
+        let winter = try XCTUnwrap(dates.date(from: "2026-12-26T12:00:00Z"))
+        let hosts: [(GolfMajor, String, String)] = [
+            (.masters, "Augusta National Golf Club", "Augusta, Georgia"),
+            (.pgaChampionship, "Fields Ranch East at PGA Frisco", "Frisco, Texas"),
+            (.usOpen, "Pebble Beach Golf Links", "Pebble Beach, California"),
+            (.theOpen, "Old Course", "St Andrews, Scotland")
+        ]
+        for (major, course, location) in hosts {
+            let venue = try XCTUnwrap(major.currentOrNext(on: winter, timeZone: utc)?.venue)
+            XCTAssertEqual(venue.course, course)
+            XCTAssertEqual(venue.location, location)
+        }
+
+        let monday = try XCTUnwrap(dates.date(from: "2027-06-21T00:00:00Z"))
+        let sunday = monday.addingTimeInterval(-1)
+        XCTAssertEqual(GolfMajor.usOpen.currentOrNext(on: sunday, timeZone: utc)?.venue?.location, "Pebble Beach, California")
+        XCTAssertEqual(GolfMajor.usOpen.currentOrNext(on: monday, timeZone: utc)?.venue?.location, "Mamaroneck, New York")
+    }
+
+    func testOpenCountdownUsesRescheduledAugustDates() throws {
+        let utc = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let dates = ISO8601DateFormatter()
+        let july = try XCTUnwrap(dates.date(from: "2028-07-15T00:00:00Z"))
+        let event = try XCTUnwrap(GolfMajor.theOpen.currentOrNext(on: july, timeZone: utc))
+        XCTAssertEqual(event.venue?.course, "Royal Lytham & St Annes")
+        XCTAssertEqual(event.status, .countdown(days: 19))
+        XCTAssertEqual(event.openingDay, dates.date(from: "2028-08-03T00:00:00Z"))
+        XCTAssertEqual(event.finalDay, dates.date(from: "2028-08-06T00:00:00Z"))
+    }
+
+    func testTournamentWeekAndResultWindowInLocalTime() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        let dates = ISO8601DateFormatter()
+        let start = try XCTUnwrap(dates.date(from: "2027-03-31T16:00:00Z"))
+        let masters = GolfMajor.masters
+        XCTAssertEqual(masters.currentOrNext(on: start.addingTimeInterval(-1), timeZone: zone)?.status.isTournamentWeek, false)
+        XCTAssertEqual(masters.currentOrNext(on: start, timeZone: zone)?.status.isTournamentWeek, true)
+        let localMonday = try XCTUnwrap(dates.date(from: "2027-04-11T16:00:00Z"))
+        XCTAssertNil(masters.recentFinal(on: localMonday, timeZone: zone))
+        let wednesday = try XCTUnwrap(dates.date(from: "2027-04-14T15:59:59Z"))
+        XCTAssertEqual(masters.recentFinal(on: wednesday, timeZone: zone)?.finalDate, "2027-04-11")
+        XCTAssertNil(masters.recentFinal(on: wednesday.addingTimeInterval(1), timeZone: zone))
+    }
+
+    func testOnlyConfirmedMatchingFinalUsesPlayoffOrder() throws {
+        let date = try XCTUnwrap(ISO8601DateFormatter().date(from: "2025-04-14T16:00:00Z"))
+        let final = try XCTUnwrap(GolfMajor.masters.recentFinal(on: date, timeZone: TimeZone(secondsFromGMT: 0)!))
+        let json = """
+        {"events":[{"name":"Masters Tournament","endDate":"2025-04-13T04:00Z",
+          "status":{"type":{"completed":true,"name":"STATUS_FINAL"}},
+          "competitions":[{"competitors":[
+            {"order":2,"score":"-11","athlete":{"displayName":"Runner-up"}},
+            {"order":1,"score":"-11","athlete":{"displayName":"Winner"}}]}]}]}
+        """
+        let winner = try XCTUnwrap(final.champion(from: Data(json.utf8)))
+        XCTAssertEqual(winner.name, "Winner")
+        XCTAssertEqual(winner.score, "-11")
+        for (original, change) in [("true", "false"), ("STATUS_FINAL", "STATUS_IN_PROGRESS"),
+                                   ("2025-04-13", "2024-04-13"), ("Masters Tournament", "Another event"),
+                                   ("\"order\":2", "\"order\":1")] {
+            let modified = json.replacingOccurrences(of: original, with: change)
+            XCTAssertNil(try final.champion(from: Data(modified.utf8)))
+        }
+    }
+
+    func testMajorStampsUseThePlayedMondayThroughSunday() throws {
+        let cases: [(String, GolfMajor?)] = [
+            ("2027-04-04", nil), ("2027-04-05", .masters), ("2027-04-11", .masters), ("2027-04-12", nil),
+            ("2016-07-31", .pgaChampionship), ("2018-08-06", .pgaChampionship), ("2019-05-19", .pgaChampionship),
+            ("2020-04-12", nil), ("2020-07-19", nil), ("2020-08-09", .pgaChampionship),
+            ("2020-09-14", .usOpen), ("2020-11-15", .masters),
+            ("2028-07-30", nil), ("2028-07-31", .theOpen), ("2028-08-06", .theOpen), ("2028-08-07", nil)
+        ]
+        for (date, expected) in cases {
+            XCTAssertEqual(GolfMajor.week(containing: try XCTUnwrap(GolfDateCodec.parse(date))), expected, date)
+        }
+        XCTAssertNil(GolfMajor.week(containing: 0))
+    }
+
+    func testCareerStampsArePerPlayerAndRequireAllHoles() throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let store = GolfLocalStore(rootURL: tmp)
+        let today = try XCTUnwrap(GolfDateCodec.parse("2026-12-26"))
+        func passport(_ name: String) -> MajorPassport {
+            MajorPassport(player: store.playerHistoryGroups().first { $0.name == name }, through: today)
+        }
+        for date in ["2026-07-16", "2023-04-09", "2024-05-13", "2025-06-15", "2025-06-14", "2027-04-08"] {
+            var round = GolfRules.makeRound(course: GolfBuiltInCourses.all[0], frontNineIndex: 0,
+                                            backNineIndex: date == "2026-07-16" ? 1 : nil,
+                                            playerConfigs: [("A", "Blue"), ("B", "Blue")],
+                                            dateYmd: try XCTUnwrap(GolfDateCodec.parse(date)))
+            for hole in 0..<round.holeCount {
+                _ = GolfRules.seedHoleAtPar(&round.players[0].score, hole: hole, par: round.par[hole])
+                if hole != 3 {
+                    _ = GolfRules.seedHoleAtPar(&round.players[1].score, hole: hole, par: round.par[hole])
+                }
+            }
+            try store.archiveRound(round)
+        }
+        let career = passport("A")
+        XCTAssertTrue(career.hasGrandSlam)
+        XCTAssertEqual(career.scores.map(\.major), [.theOpen, .usOpen, .usOpen, .pgaChampionship, .masters])
+        XCTAssertTrue(passport("B").stamps.isEmpty)
+        let latest = try XCTUnwrap(career.scores.first)
+        try store.removePlayer(slot: latest.slot, from: latest.entry.filename)
+        XCTAssertFalse(passport("A").hasGrandSlam)
+    }
+
+    func testClubhouseIncludesHistoricalHostsAndNewCachedWinners() throws {
+        let id = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: id))
+        defer { defaults.removePersistentDomain(forName: id) }
+        let previous = try XCTUnwrap(GolfMajor.theOpen.scheduledFinal(year: 2022))
+        XCTAssertEqual(previous.venue?.location, "St Andrews, Scotland")
+        XCTAssertEqual(previous.recordedChampion(defaults: defaults)?.name, "Cameron Smith")
+        let next = try XCTUnwrap(GolfMajor.theOpen.scheduledFinal(year: 2028))
+        XCTAssertNil(next.recordedChampion(defaults: defaults))
+        let winner = MajorFinal.Champion(name: "Winner", score: "-8")
+        defaults.set(try JSONEncoder().encode(winner), forKey: next.cacheKey)
+        XCTAssertEqual(next.recordedChampion(defaults: defaults), winner)
+    }
+
     func testMovingHolesPromptsOnlyForUnansweredPlayedFairways() {
         var round = GolfRules.makeRound(course: GolfBuiltInCourses.all[0], frontNineIndex: 0,
                                         backNineIndex: 1, playerConfigs: [("A", "Blue"), ("B", "White")])
@@ -277,6 +451,31 @@ final class ScorecardCoreTests: XCTestCase {
         let report = GolfExportFormatter.textReport(round)
         XCTAssertTrue(report.contains("Sanyang Golf Club"))
         XCTAssertTrue(report.contains("Hole-by-Hole"))
+    }
+
+    func testCardEditionSurvivesReloadAndEditsWithoutChangingFirmwareJSON() throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let store = GolfLocalStore(rootURL: tmp)
+        let round = GolfRules.makeRound(course: GolfBuiltInCourses.all[0], frontNineIndex: 0, backNineIndex: 1,
+                                        playerConfigs: [("A", "Blue"), ("B", "Blue")])
+        let entry = try store.archiveRound(round, themeID: "augusta")
+        let edition = try XCTUnwrap(entry.edition)
+        XCTAssertEqual(edition.themeID, "augusta")
+        let file = store.roundsDirectory.appendingPathComponent(entry.filename)
+        let json = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? NSDictionary
+        let expected = try GolfJsonCodec.encodeRoundV6(round, includeCursor: false)
+        XCTAssertEqual(json, try JSONSerialization.jsonObject(with: expected) as? NSDictionary)
+        let reloaded = GolfLocalStore(rootURL: tmp)
+        let edit = try reloaded.archiveRound(round, replacingFilename: entry.filename, themeID: "theOpen")
+        XCTAssertEqual(edit.edition, edition)
+        try reloaded.removePlayer(slot: 1, from: entry.filename)
+        XCTAssertEqual(reloaded.listArchivedRounds().first?.edition, edition)
+        try reloaded.removePlayer(slot: 0, from: entry.filename)
+        let replacement = try reloaded.archiveRound(round, themeID: "usOpen")
+        XCTAssertEqual(replacement.filename, entry.filename)
+        XCTAssertGreaterThan(try XCTUnwrap(replacement.edition).number, edition.number)
+        XCTAssertEqual(reloaded.listArchivedRounds().first?.edition?.themeID, "usOpen")
     }
 
     func testPersistenceAndRecent() throws {

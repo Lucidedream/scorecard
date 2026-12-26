@@ -8,41 +8,31 @@ import UniformTypeIdentifiers
 import UIKit
 #endif
 
-private func courseTeeDotColor(_ tee: String) -> Color {
-    switch tee.lowercased() {
-    case "black", "championship", "tips": return .primary
-    case "blue": return .blue
-    case "white": return Color(.systemGray2)
-    case "gold", "yellow", "senior": return .yellow
-    case "red", "forward": return .red
-    case "green": return .green
-    default: return .accentColor
-    }
-}
-
 private struct CourseTeePill: View {
+    @Environment(\.clubPalette) private var palette
     let name: String
     var yards: Int = 0
 
     var body: some View {
         HStack(spacing: 5) {
             Circle()
-                .fill(courseTeeDotColor(name))
+                .fill(palette.teeDot(name))
                 .frame(width: 7, height: 7)
             Text(yards > 0 ? "\(name) \(yards) yd" : name)
                 .font(.caption2.weight(.semibold).monospacedDigit())
                 .lineLimit(1)
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(palette.graphite)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(Color(.tertiarySystemFill), in: Capsule())
+        .background(palette.wash, in: Capsule())
     }
 }
 
 // MARK: - Courses
 
 struct CoursesView: View {
+    @Environment(\.clubPalette) private var palette
     @Environment(AppState.self) private var appState
     @State private var searchText = ""
     @State private var showImporter = false
@@ -70,16 +60,17 @@ struct CoursesView: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack(spacing: 8) {
                                     Text(course.name)
-                                        .font(.headline)
+                                        .font(.club(.title3))
+                                        .foregroundStyle(palette.ink)
                                         .lineLimit(1)
                                     Spacer(minLength: 4)
                                     Text(course.isBuiltIn ? "Built-in" : "Custom")
                                         .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(course.isBuiltIn ? Color.secondary : Color.accentColor)
+                                        .foregroundStyle(course.isBuiltIn ? palette.graphite : palette.accent)
                                         .padding(.horizontal, 7)
                                         .padding(.vertical, 2)
                                         .background(
-                                            (course.isBuiltIn ? Color(.tertiarySystemFill) : Color.accentColor.opacity(0.14)),
+                                            (course.isBuiltIn ? palette.wash : palette.accent.opacity(0.14)),
                                             in: Capsule()
                                         )
                                 }
@@ -87,7 +78,7 @@ struct CoursesView: View {
                                 let parText = course.defaultPar > 0 ? "Par \(course.defaultPar)" : "Par-free"
                                 Text("\(course.holeCount) holes · \(parText)")
                                     .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.graphite)
 
                                 let defaultNineIndices = Array(0..<min(2, course.nines.count))
                                 ScrollView(.horizontal, showsIndicators: false) {
@@ -103,11 +94,14 @@ struct CoursesView: View {
                             }
                             .padding(.vertical, 4)
                         }
+                        .listRowBackground(palette.stock)
                     }
                 }
-                .listStyle(.insetGrouped)
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
             }
         }
+        .clubPage(palette)
         .searchable(text: $searchText, prompt: "Search courses or tees")
         .navigationTitle("Courses")
         .toolbar {
@@ -123,7 +117,7 @@ struct CoursesView: View {
             switch result {
             case .success(let url):
                 do {
-                    notice = try appState.importJsonFile(from: url)
+                    notice = try appState.importJsonFile(from: url, theme: palette.theme)
                 } catch {
                     notice = error.localizedDescription
                 }
@@ -140,6 +134,7 @@ struct CoursesView: View {
 }
 
 struct CourseTeeInfoView: View {
+    @Environment(\.clubPalette) private var palette
     let course: GolfCourse
     @State private var selectedNine = 0
     @State private var selectedTeeIndex = 0
@@ -169,7 +164,7 @@ struct CourseTeeInfoView: View {
                         Text("Par")
                         Spacer()
                         Text(nine.totalPar > 0 ? "\(nine.totalPar)" : "Par-free")
-                            .fontWeight(.bold)
+                            .font(.club(.title3))
                             .monospacedDigit()
                     }
                     ForEach(Array(course.tees.enumerated()), id: \.element.name) { idx, tee in
@@ -180,25 +175,25 @@ struct CourseTeeInfoView: View {
                         } label: {
                             HStack(spacing: 10) {
                                 Circle()
-                                    .fill(courseTeeDotColor(tee.name))
+                                    .fill(palette.teeDot(tee.name))
                                     .frame(width: 9, height: 9)
                                 Text(tee.name)
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(palette.ink)
                                 if idx == selectedTeeIndex, course.tees.count > 1 {
                                     Image(systemName: "checkmark")
                                         .font(.caption.weight(.bold))
-                                        .foregroundStyle(Color.accentColor)
+                                        .foregroundStyle(palette.accent)
                                 }
                                 Spacer()
                                 VStack(alignment: .trailing, spacing: 1) {
                                     Text(nineYds > 0 ? "\(nineYds) yd" : "No yardages")
                                         .fontWeight(.bold)
                                         .monospacedDigit()
-                                        .foregroundStyle(.primary)
+                                        .foregroundStyle(palette.ink)
                                     if fullYds > 0, fullYds != nineYds {
                                         Text("\(fullYds) yd total")
                                             .font(.caption2.monospacedDigit())
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(palette.graphite)
                                     }
                                 }
                             }
@@ -206,23 +201,24 @@ struct CourseTeeInfoView: View {
                         .buttonStyle(.plain)
                     }
                 }
+                .listRowBackground(palette.stock)
 
                 Section(activeTee.map { "Holes — \($0.name) Tee" } ?? "Holes") {
                     ForEach(0..<9, id: \.self) { h in
                         HStack {
                             Text("Hole \(safeNine * 9 + h + 1)")
-                                .fontWeight(.semibold)
+                                .font(.club(.headline))
                                 .monospacedDigit()
                             Spacer()
                             if nine.par[h] > 0 {
                                 Text("Par \(nine.par[h])")
                                     .font(.subheadline.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.graphite)
                             }
                             if nine.hasSi && h < nine.si.count {
                                 Text("SI \(nine.si[h])")
                                     .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(palette.graphite)
                                     .frame(width: 46, alignment: .trailing)
                             }
                             if let tee = activeTee, tee.hasYards, safeNine < tee.yards.count {
@@ -233,11 +229,12 @@ struct CourseTeeInfoView: View {
                         }
                     }
                 }
+                .listRowBackground(palette.stock)
             }
-            .listStyle(.insetGrouped)
+            .clubList(palette)
         }
         .padding(.top, 8)
-        .background(Color(.systemGroupedBackground))
+        .clubPage(palette)
         .navigationTitle(course.name)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -246,6 +243,7 @@ struct CourseTeeInfoView: View {
 // MARK: - Share / Export Sheet
 
 struct ShareRoundSheet: View {
+    @Environment(\.clubPalette) private var palette
     let round: GolfRound
     @Environment(\.dismiss) private var dismiss
 
@@ -270,7 +268,6 @@ struct ShareRoundSheet: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                // On-Screen Scannable Format-2 QR Code Card
                 if let qrLink = exportFiles.qrLink {
                     VStack(spacing: 14) {
                         #if canImport(UIKit)
@@ -281,17 +278,18 @@ struct ShareRoundSheet: View {
                                 .scaledToFit()
                                 .frame(width: 210, height: 210)
                                 .padding(16)
-                                .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                .shadow(color: .black.opacity(0.08), radius: 8, y: 2)
+                                .background(Color.white)
+                                .overlay { Rectangle().strokeBorder(palette.rule, lineWidth: 0.6) }
                         }
                         #endif
 
                         VStack(spacing: 3) {
-                            Text("Format-2 Scorecard QR")
-                                .font(.headline)
-                            Text("Scan with another iPhone or X4 Pro web viewer")
+                            Text("Round Report")
+                                .font(.club(.title2))
+                                .foregroundStyle(palette.ink)
+                            Text("Scan to open this scorecard on another phone.")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(palette.graphite)
                                 .multilineTextAlignment(.center)
                         }
 
@@ -325,21 +323,19 @@ struct ShareRoundSheet: View {
                                         .padding(.vertical, 8)
                                 }
                                 .buttonStyle(.borderedProminent)
+                                .tint(palette.fairway)
                             }
                         }
                     }
                     .frame(maxWidth: .infinity)
                     .padding(16)
-                    .background(
-                        Color(.secondarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    )
+                    .golfSurface(palette)
                 }
 
-                // Real File Exports (Save to Files / AirDrop ready for X4 Pro SD card)
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Export Files")
-                        .font(.headline)
+                        .font(.club(.title3))
+                        .foregroundStyle(palette.ink)
                         .padding(.horizontal, 4)
 
                     VStack(spacing: 0) {
@@ -352,7 +348,7 @@ struct ShareRoundSheet: View {
                                     title: "X4 Pro Round JSON (v6)",
                                     filename: exportFiles.jsonFilename,
                                     icon: "curlybraces",
-                                    color: .green
+                                    color: palette.accent
                                 )
                             }
                             .buttonStyle(.plain)
@@ -368,7 +364,7 @@ struct ShareRoundSheet: View {
                                     title: "Text Report",
                                     filename: "scorecard-round.txt",
                                     icon: "doc.text",
-                                    color: .blue
+                                    color: palette.ink
                                 )
                             }
                             .buttonStyle(.plain)
@@ -384,24 +380,20 @@ struct ShareRoundSheet: View {
                                     title: "CSV Spreadsheet",
                                     filename: "round.csv",
                                     icon: "tablecells",
-                                    color: .teal
+                                    color: palette.saddle
                                 )
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                    .background(
-                        Color(.secondarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    )
+                    .golfSurface(palette)
 
                     Text("Files export with X4 Pro SD-card filenames for Save to Files and AirDrop.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.graphite)
                         .padding(.horizontal, 4)
                 }
 
-                // Collapsible / Scrollable Text Report Preview
                 DisclosureGroup("Text Report Preview", isExpanded: $showPreview) {
                     ScrollView([.horizontal, .vertical]) {
                         Text(exportFiles.reportText)
@@ -412,16 +404,13 @@ struct ShareRoundSheet: View {
                     }
                     .frame(maxHeight: 280)
                 }
-                .font(.headline)
+                .font(.club(.headline))
                 .padding(16)
-                .background(
-                    Color(.secondarySystemGroupedBackground),
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                )
+                .golfSurface(palette)
             }
             .padding()
         }
-        .background(Color(.systemGroupedBackground))
+        .clubPage(palette)
         .navigationTitle("Share / Export")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -434,8 +423,8 @@ struct ShareRoundSheet: View {
     private func exportRow(title: String, filename: String, icon: String, color: Color) -> some View {
         HStack(spacing: 12) {
             ZStack {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(color.opacity(0.15))
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(color.opacity(0.10))
                     .frame(width: 36, height: 36)
                 Image(systemName: icon)
                     .font(.body.weight(.semibold))
@@ -444,16 +433,16 @@ struct ShareRoundSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(palette.ink)
                 Text(filename)
                     .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.graphite)
                     .lineLimit(1)
             }
             Spacer()
             Image(systemName: "square.and.arrow.up")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(palette.accent)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -521,6 +510,7 @@ struct ShareRoundSheet: View {
 // MARK: - QR Scanner
 
 struct QrScannerView: View {
+    @Environment(\.clubPalette) private var palette
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     let onImported: (ArchivedRoundEntry) -> Void
@@ -541,10 +531,10 @@ struct QrScannerView: View {
                     QrViewfinderOverlay()
                 }
                 .frame(height: 310)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(Color.accentColor.opacity(0.6), lineWidth: 1.5)
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .strokeBorder(palette.brass, lineWidth: 1)
                 )
                 .padding(.horizontal)
                 #else
@@ -558,8 +548,8 @@ struct QrScannerView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Or paste an X4 Pro QR report link")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .font(.club(.headline))
+                        .foregroundStyle(palette.ink)
 
                     HStack(spacing: 8) {
                         TextField("https://lucidedream.github.io/scorecard/r/#...", text: $manualLink)
@@ -591,6 +581,8 @@ struct QrScannerView: View {
                             .padding(.vertical, 6)
                     }
                     .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.roundedRectangle(radius: 5))
+                    .tint(palette.fairway)
                     .disabled(manualLink.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 .padding(.horizontal)
@@ -598,13 +590,14 @@ struct QrScannerView: View {
                 if let errorMessage {
                     Text(errorMessage)
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(palette.claret)
                         .padding(.horizontal)
                 }
 
                 Spacer()
             }
             .padding(.top)
+            .clubPage(palette)
             .navigationTitle("Scan X4 Pro QR")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -617,7 +610,7 @@ struct QrScannerView: View {
 
     private func importScanned(_ code: String) {
         do {
-            let entry = try appState.importFromQR(code)
+            let entry = try appState.importFromQR(code, theme: palette.theme)
             appState.hapticSuccess()
             onImported(entry)
             dismiss()
