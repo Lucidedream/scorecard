@@ -69,37 +69,3 @@ struct ScoreMark: View {
         }
     }
 }
-
-/// One choice out of several: a solid fill marks the current value, never an outline.
-struct GolfChoice<Content: View>: View {
-    let selected: Bool
-    let faint: Bool
-    let action: () -> Void
-    let content: Content
-    @Environment(\.isEnabled) private var isEnabled
-
-    init(selected: Bool, faint: Bool = false, action: @escaping () -> Void,
-         @ViewBuilder label: () -> Content) {
-        self.selected = selected
-        self.faint = faint
-        self.action = action
-        self.content = label()
-    }
-
-    var body: some View {
-        Button(action: action) {
-            content
-                .font(.body.weight(selected ? .bold : .regular).monospacedDigit())
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .frame(maxWidth: .infinity, minHeight: GolfSpace.target)
-                .foregroundStyle(selected ? (faint ? Color.secondary : Color.white) : Color.primary)
-                .background(selected ? (faint ? Color(.tertiarySystemFill) : Color.fairway) : Color.clear,
-                            in: RoundedRectangle(cornerRadius: 10))
-                .opacity(isEnabled ? 1 : 0.25)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected && !faint ? .isSelected : [])
-    }
-}

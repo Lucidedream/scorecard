@@ -6,14 +6,13 @@ struct ScoringView: View {
     let onExitToHome: () -> Void
 
     private enum Panel: Identifiable, Hashable {
-        case card, statistics, holes, share, mark(GolfField), wheel(GolfField), fairway(Int)
+        case statistics, holes, share, mark(GolfField), fairway(Int)
 
         var id: Self { self }
     }
 
-    @ScaledMetric(relativeTo: .largeTitle) private var heroSide: CGFloat = 132
-    @ScaledMetric(relativeTo: .footnote) private var stripSide: CGFloat = 30
     @State private var panel: Panel?
+    @State private var showCard = false
     @State private var cardJump: Int?
     @State private var confirmFinish = false
     @State private var confirmAbandon = false
@@ -21,14 +20,19 @@ struct ScoringView: View {
 
     var body: some View {
         ZStack {
-            Color(.systemBackground)
+            Color(.systemGroupedBackground)
             if let round = appState.activeRound {
                 scoringContent(round)
                     .navigationTitle(round.courseName)
                     .toolbar {
                         ToolbarItem(placement: .primaryAction) { roundMenu }
                     }
-                    .sheet(item: $panel, onDismiss: completeCardJump) { selection in
+                    .fullScreenCover(isPresented: $showCard, onDismiss: completeCardJump) {
+                        NavigationStack {
+                            ScorecardTableView(round: round) { cardJump = $0 }
+                        }
+                    }
+                    .sheet(item: $panel) { selection in
                         panelContent(selection, round: round)
                     }
             }
@@ -59,7 +63,7 @@ struct ScoringView: View {
 
     private var roundMenu: some View {
         Menu {
-            Button("View Card", systemImage: "tablecells") { panel = .card }
+            Button("View Card", systemImage: "tablecells") { showCard = true }
             Button("Statistics", systemImage: "chart.bar.fill") { panel = .statistics }
             Button("Hole by Hole", systemImage: "list.number") { panel = .holes }
             if !appState.isEditingArchivedRound {
@@ -74,7 +78,7 @@ struct ScoringView: View {
                 Label(appState.isEditingArchivedRound ? "Discard Changes" : "Abandon Round", systemImage: "xmark.circle")
             }
         } label: {
-            Label("Round Menu", systemImage: "ellipsis")
+            Label("Round Menu", systemImage: "ellipsis.circle")
         }
     }
 
@@ -85,13 +89,9 @@ struct ScoringView: View {
             fairwayPrompt(round, target: target)
         case .mark(let field):
             MarkSheet(round: round, field: field)
-        case .wheel(let field):
-            wheel(round, field: field)
         default:
             NavigationStack {
                 switch selection {
-                case .card:
-                    ScorecardTableView(round: round) { cardJump = $0 }
                 case .statistics:
                     RoundStatisticsView(round: round, playerSlot: round.currentPlayer)
                 case .holes:
@@ -106,47 +106,46 @@ struct ScoringView: View {
     }
 
     private func scoringContent(_ round: GolfRound) -> some View {
-        let hole = round.currentHole
+        ViewThatFits(in: .vertical) {
+            holePage(round)
+            ScrollView { holePage(round) }
+        }
+        .background(Color(.systemGroupedBackground))
+    }
+
+    private func holePage(_ round: GolfRound) -> some View {
         let player = round.players[round.currentPlayer]
         let score = player.score
-        let par = round.par[hole]
-        let preview = !score.isEntered(hole: hole) && par >= 3
 
-        return ScrollView {
-            VStack(spacing: GolfSpace.row) {
-                if appState.isEditingArchivedRound {
-                    Label("Editing archived round", systemImage: "pencil").font(.footnote.weight(.semibold))
-                }
-                if round.enabledPlayerSlots.count > 1 { playerSwitcher(round) }
-                VStack(spacing: GolfSpace.row) {
-                    holeHeader(round)
-                    Divider()
-                    hero(round, score: score)
-                    totalLine(round, score: score)
-                    Divider()
-                    counter(.putts, score: score, hole: hole, preview: preview ? 2 : nil)
-                    counter(.in100, score: score, hole: hole, preview: preview ? 2 : nil)
-                    counter(.out100, score: score, hole: hole, preview: preview ? par - 2 : nil)
-                    Divider()
-                    detailRow(round, score: score)
-                    Divider()
-                    nineStrip(round, score: score)
-                }
-                .contentShape(Rectangle())
-                .simultaneousGesture(DragGesture(minimumDistance: 44).onEnded { drag in
-                    let delta = drag.translation
-                    guard drag.startLocation.x > 12, abs(delta.width) > 1.5 * abs(delta.height) else { return }
-                    go(to: hole + (delta.width < 0 ? 1 : -1))
-                })
+        return VStack(spacing: 8) {
+            if appState.isEditingArchivedRound {
+                Label("Editing archived round", systemImage: "pencil").font(.subheadline.bold())
             }
-            .padding(.horizontal, GolfSpace.margin)
+            if round.enabledPlayerSlots.count > 1 {
+                playerSwitcher(round).fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(spacing: 8) {
+                holeHeader(round, player: player)
+                counter(.putts, in: round)
+                counter(.in100, in: round)
+                counter(.out100, in: round)
+                totals(round, score: score).fixedSize(horizontal: false, vertical: true)
+                nineStrip(round, score: score)
+            }
+            .contentShape(Rectangle())
+            .simultaneousGesture(DragGesture(minimumDistance: 44).onEnded { drag in
+                let delta = drag.translation
+                guard drag.startLocation.x > 12, abs(delta.width) > 1.5 * abs(delta.height) else { return }
+                go(to: round.currentHole + (delta.width < 0 ? 1 : -1))
+            })
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
     }
 
     private func playerSwitcher(_ round: GolfRound) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
+            HStack(spacing: 8) {
                 ForEach(round.enabledPlayerSlots, id: \.self) { slot in
                     let player = round.players[slot]
                     let selected = slot == round.currentPlayer
@@ -154,16 +153,18 @@ struct ScoringView: View {
                         appState.updateActiveRound { $0.currentPlayer = slot }
                         appState.hapticLight()
                     } label: {
-                        VStack(spacing: 0) {
-                            Text(player.name).font(.body.weight(selected ? .bold : .regular))
-                            Text(standing(round, score: player.score)).font(.footnote.monospacedDigit())
+                        HStack(spacing: 6) {
+                            Text(player.name)
+                            Text("\(GolfStats.score(round, player.score))")
+                            if GolfStats.hasPar(round) {
+                                Text(GolfStats.formatToPar(GolfStats.toPar(round, player.score)))
+                            }
                         }
-                        .lineLimit(1)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: GolfSpace.target)
+                        .font(.subheadline.bold().monospacedDigit())
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 40)
                         .foregroundStyle(selected ? Color.white : Color.primary)
-                        .background(selected ? Color.fairway : Color.clear, in: RoundedRectangle(cornerRadius: 10))
-                        .contentShape(Rectangle())
+                        .background(selected ? Color.fairway : Color(.secondarySystemGroupedBackground), in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selected ? .isSelected : [])
@@ -172,232 +173,206 @@ struct ScoringView: View {
         }
     }
 
-    private func standing(_ round: GolfRound, score: GolfPlayerScore) -> String {
-        let total = "\(GolfStats.score(round, score))"
-        guard GolfStats.hasPar(round) else { return total }
-        return "\(total) · \(GolfStats.toParWords(GolfStats.toPar(round, score)))"
-    }
-
-    private func holeHeader(_ round: GolfRound) -> some View {
+    private func holeHeader(_ round: GolfRound, player: GolfPlayer) -> some View {
         let hole = round.currentHole
-        let player = round.players[round.currentPlayer]
         let par = round.par[hole]
-        let details = [
-            par > 0 ? "Par \(par)" : nil,
+        let fw = player.score.fairways[hole]
+        let subtitle = [
             player.yards[hole] > 0 ? "\(player.yards[hole]) yd" : nil,
             round.hasSi && round.si[hole] > 0 ? "SI \(round.si[hole])" : nil,
             player.tee
         ].compactMap { $0 }.joined(separator: " · ")
 
         return HStack(spacing: 4) {
-            arrow("Previous hole", icon: "chevron.left", target: hole - 1, enabled: hole > 0)
-            VStack(spacing: 0) {
-                Text("Hole \(round.courseHoleNumber(for: hole))").font(.title3.weight(.bold))
-                Text(details).font(.footnote).foregroundStyle(.secondary)
+            arrow("Previous hole", icon: "chevron.left", target: hole - 1)
+                .disabled(hole == 0)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text("Hole \(round.courseHoleNumber(for: hole))").font(.title2.weight(.heavy))
+                    if par > 0 {
+                        Text("Par \(par)").font(.subheadline.bold())
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(Color(.tertiarySystemFill), in: Capsule())
+                    }
+                }
+                Text(subtitle).font(.caption.weight(.medium)).foregroundStyle(.secondary)
             }
             .lineLimit(1).minimumScaleFactor(0.72)
-            .frame(maxWidth: .infinity)
-            .accessibilityElement(children: .combine)
-            arrow("Next hole", icon: "chevron.right", target: hole + 1, enabled: hole + 1 < round.holeCount)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if GolfStats.fairwayEligible(round, hole: hole) {
+                Button {
+                    changeScore { $0.fairways[hole] = fw.next }
+                } label: {
+                    Text("FW: \(fw.shortLabel)")
+                        .font(.subheadline.bold())
+                        .frame(minWidth: 78, minHeight: 44)
+                        .background(fw == .hit ? Color.green.opacity(0.25) :
+                            fw == .missed ? Color.orange.opacity(0.3) : Color(.tertiarySystemFill), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Fairway")
+                .accessibilityValue(fw == .none ? "Unanswered" : fw.shortLabel)
+            }
+            arrow("Next hole", icon: "chevron.right", target: hole + 1)
+                .disabled(hole + 1 == round.holeCount)
         }
+        .padding(.vertical, 8)
+        .golfSurface()
     }
 
-    private func arrow(_ label: String, icon: String, target: Int, enabled: Bool) -> some View {
+    private func arrow(_ label: String, icon: String, target: Int) -> some View {
         Button { go(to: target) } label: {
-            Image(systemName: icon).font(.title3.weight(.semibold))
-                .frame(width: GolfSpace.target, height: GolfSpace.target)
-                .foregroundStyle(enabled ? Color.primary : Color.primary.opacity(0.2))
-                .contentShape(Rectangle())
+            Image(systemName: icon).font(.title3.bold()).frame(width: 44, height: 48).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
         .accessibilityLabel(label)
     }
 
-    private func hero(_ round: GolfRound, score: GolfPlayerScore) -> some View {
-        let hole = round.currentHole
-        let par = round.par[hole]
-        let entered = score.isEntered(hole: hole)
-        let preview = !entered && par >= 3
-        // Several players need room for the switcher.
-        let side = min(heroSide, 200) * (round.enabledPlayerSlots.count > 1 ? 0.85 : 1)
-        let gross = GolfStats.holeScore(round, score, hole: hole)
-        let spoken = entered ? GolfScoreMark.spokenScore(gross: gross, par: par)
-            : preview ? "Not played, par \(par)" : "Not played"
-
-        return Group {
-            if entered {
-                ScoreMark(gross: gross, par: par, side: side)
-            } else {
-                Text(preview ? "\(par)" : "·")
-                    .font(.system(size: side * 0.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(.tertiary)
-                    .frame(width: side, height: side)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .contentShape(Rectangle())
-        .gesture(LongPressGesture().exclusively(before: TapGesture()).onEnded { action in
-            switch action {
-            case .first: panel = .mark(.out100)
-            case .second: if preview { changeScore() }
-            }
-        })
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Hole score \(spoken)")
-        .accessibilityHint(preview ? "Tap to record par" : "")
-        .accessibilityAddTraits(preview ? .isButton : [])
-        .accessibilityAction { if preview { changeScore() } }
-    }
-
-    private func totalLine(_ round: GolfRound, score: GolfPlayerScore) -> some View {
-        Text("Total \(standing(round, score: score))")
-            .font(.footnote.monospacedDigit())
-            .foregroundStyle(.secondary)
-    }
-
-    private func counter(_ field: GolfField, score: GolfPlayerScore, hole: Int, preview: Int?) -> some View {
-        let value = preview ?? GolfRules.counterValue(score, hole: hole, field: field)
-        let shown = preview != nil || score.isEntered(hole: hole)
-        let minimum = GolfRules.minimumCounter(score, hole: hole, field: field)
-        let other = shown && value > 6
-        let title = field.shortName
-
-        return VStack(spacing: 0) {
-            Text(title)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 14)
-                .contentShape(Rectangle())
-                .onLongPressGesture { if field != .putts { panel = .mark(field) } }
-                .accessibilityAddTraits(.isHeader)
-            HStack(spacing: 0) {
-                ForEach(0...6, id: \.self) { number in
-                    GolfChoice(selected: shown && value == number, faint: preview != nil) {
-                        changeScore { GolfRules.setCounter(&$0, hole: hole, field: field, to: number) }
-                    } label: {
-                        Text("\(number)")
-                    }
-                    .disabled(number < minimum)
-                    .accessibilityLabel("\(title) \(number)")
-                }
-                GolfChoice(selected: other, faint: preview != nil) {
-                    panel = .wheel(field)
-                } label: {
-                    if other {
-                        Text("\(value)")
-                    } else {
-                        Image(systemName: "ellipsis")
-                    }
-                }
-                .accessibilityLabel(other ? "\(title) \(value)" : "\(title), other number")
-            }
-        }
-    }
-
-    private func wheel(_ round: GolfRound, field: GolfField) -> some View {
+    private func counter(_ field: GolfField, in round: GolfRound) -> some View {
         let hole = round.currentHole
         let score = round.players[round.currentPlayer].score
-        let minimum = GolfRules.minimumCounter(score, hole: hole, field: field)
         let par = round.par[hole]
         let preview = !score.isEntered(hole: hole) && par >= 3
-        let current = preview ? (field == .out100 ? par - 2 : 2)
-            : GolfRules.counterValue(score, hole: hole, field: field)
-        return CounterWheel(title: field.shortName, range: minimum...GolfLimits.maxCounter,
-                            selection: max(minimum, current)) { value in
-            changeScore { GolfRules.setCounter(&$0, hole: hole, field: field, to: value) }
-        }
-    }
-
-    private func detailRow(_ round: GolfRound, score: GolfPlayerScore) -> some View {
-        let hole = round.currentHole
-        let notes = score.markNotes(hole: hole).joined(separator: ", ")
-        return HStack(spacing: 4) {
-            Button { panel = .mark(.out100) } label: {
-                VStack(alignment: .leading, spacing: 0) {
-                    Label("Penalty · Bunker", systemImage: "exclamationmark.triangle").font(.body)
-                    if !notes.isEmpty {
-                        Text(notes).font(.footnote).foregroundStyle(.secondary)
+        let value = preview ? (field == .out100 ? par - 2 : 2) : GolfRules.counterValue(score, hole: hole, field: field)
+        let events = score.penalties(hole: hole, field: field)
+        let canMark = field != .putts
+        return VStack(spacing: 0) {
+            HStack(spacing: GolfSpace.row) {
+                Text(field.displayName).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onLongPressGesture { if canMark { panel = .mark(field) } }
+                if canMark {
+                    Button { panel = .mark(field) } label: {
+                        HStack(spacing: 4) {
+                            if field == .in100 && score.bunkers[hole] { marker("B", count: 1, color: .brown) }
+                            marker("H", count: events.filter { $0.kind == .hazard }.count, color: .orange)
+                            marker("OB", count: events.filter { $0.kind == .ob }.count, color: .red)
+                            Label("Mark", systemImage: "plus.circle.fill")
+                                .font(.subheadline.bold())
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .background(Color.accentColor.opacity(0.14), in: Capsule())
+                        }
+                        .frame(minHeight: 44).contentShape(Rectangle())
                     }
+                    .accessibilityHint("Mark \(field.displayName) or undo a penalty")
                 }
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .frame(minHeight: GolfSpace.target)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            Spacer(minLength: 0)
-            if GolfStats.fairwayEligible(round, hole: hole) {
-                Text("Fairway").font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-                fairwayChoice(.hit, hole: hole, current: score.fairways[hole]).frame(width: 52)
-                fairwayChoice(.missed, hole: hole, current: score.fairways[hole]).frame(width: 70)
+            .padding(.horizontal, GolfSpace.margin)
+            GeometryReader { geometry in
+                let size = min(80, geometry.size.height * 0.76)
+                let centerWidth = max(GolfSpace.target, size * 1.4)
+                Text("\(value)")
+                    .font(.system(size: size, weight: .heavy, design: .rounded).monospacedDigit())
+                    .foregroundStyle(preview ? Color.secondary : Color.primary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .gesture(LongPressGesture().exclusively(before: SpatialTapGesture()).onEnded { action in
+                        switch action {
+                        case .first:
+                            if canMark { panel = .mark(field) }
+                        case .second(let tap):
+                            let offset = tap.location.x - geometry.size.width / 2
+                            if abs(offset) > centerWidth / 2 {
+                                adjust(field, hole: hole, increase: offset > 0)
+                            } else if preview {
+                                changeScore()
+                            }
+                        }
+                    })
+                    .accessibilityLabel(field.displayName)
+                    .accessibilityValue(preview ? "\(value), par preview" : "\(value)")
+                    .accessibilityAdjustableAction { direction in
+                        switch direction {
+                        case .increment: adjust(field, hole: hole, increase: true)
+                        case .decrement: adjust(field, hole: hole, increase: false)
+                        @unknown default: break
+                        }
+                    }
+                    .accessibilityAction { if preview { changeScore() } }
+                    .accessibilityHint(preview ? "Double-tap to record par" : "")
             }
+            .frame(minHeight: 56, maxHeight: .infinity)
         }
         .padding(.horizontal, 6)
+        .padding(.bottom, 10)
+        .golfSurface()
     }
 
-    private func fairwayChoice(_ answer: GolfFairwayState, hole: Int, current: GolfFairwayState) -> some View {
-        let selected = current == answer
-        let title = answer == .hit ? "Hit" : "Missed"
-        return GolfChoice(selected: selected) {
-            // Tapping the current answer clears it.
-            changeScore { $0.fairways[hole] = selected ? GolfFairwayState.none : answer }
-        } label: {
-            Text(title)
+    @ViewBuilder
+    private func marker(_ text: String, count: Int, color: Color) -> some View {
+        if count > 0 {
+            Text(count == 1 ? text : "\(count)\(text)")
+                .font(.caption.bold()).foregroundStyle(.primary)
+                .padding(5).background(color.opacity(0.25), in: Capsule())
         }
-        .accessibilityLabel("Fairway \(title)")
+    }
+
+    private func totals(_ round: GolfRound, score: GolfPlayerScore) -> some View {
+        let hole = round.currentHole
+        let delta = GolfStats.toPar(round, score)
+        return HStack(spacing: 0) {
+            GolfMetric("Hole", score.isEntered(hole: hole) ? "\(GolfStats.holeScore(round, score, hole: hole))" : "—")
+            Divider()
+            GolfMetric("Total", "\(GolfStats.score(round, score))")
+            Divider()
+            GolfMetric("To Par", GolfStats.hasPar(round) ? GolfStats.formatToPar(delta) : "—")
+                .foregroundStyle(delta < 0 ? Color.green : delta > 0 ? Color.orange : Color.primary)
+        }
+        .padding(.vertical, 8)
+        .golfSurface()
     }
 
     private func nineStrip(_ round: GolfRound, score: GolfPlayerScore) -> some View {
         let page = round.currentHole / 9
-        let side = min(stripSide, 36)
-        return VStack(spacing: 0) {
+        return VStack(spacing: 6) {
             if round.holeCount > 9 {
-                HStack(spacing: 24) {
-                    ForEach(0..<2, id: \.self) { nine in
-                        Button {
-                            if nine != page { go(to: nine * 9) }
-                        } label: {
-                            Text(nine == 0 ? "Front 9" : "Back 9")
-                                .font(.footnote.weight(nine == page ? .bold : .regular))
-                                .foregroundStyle(nine == page ? Color.primary : Color.secondary)
-                                .frame(minWidth: 72, minHeight: GolfSpace.target)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(nine == page ? .isSelected : [])
-                    }
+                Picker("Nine", selection: Binding(get: { page }, set: { go(to: $0 * 9) })) {
+                    Text("Front 9").tag(0)
+                    Text("Back 9").tag(1)
                 }
+                .pickerStyle(.segmented)
             }
-            HStack(spacing: 0) {
+            HStack(spacing: 3) {
                 ForEach((page * 9)..<(page * 9 + 9), id: \.self) { h in
                     let selected = h == round.currentHole
                     let entered = score.isEntered(hole: h)
                     let number = round.courseHoleNumber(for: h)
                     let gross = GolfStats.holeScore(round, score, hole: h)
+                    let diff = GolfStats.scoreVsPar(round, score, hole: h)
                     Button { go(to: h) } label: {
-                        VStack(spacing: 2) {
-                            Text("\(number)")
-                                .font(.footnote.weight(selected ? .bold : .regular).monospacedDigit())
-                                .frame(minWidth: 24, minHeight: 20)
-                                .foregroundStyle(selected ? Color.white : Color.secondary)
-                                .background(selected ? Color.fairway : Color.clear,
-                                            in: RoundedRectangle(cornerRadius: 5))
-                            if entered {
-                                ScoreMark(gross: gross, par: round.par[h], side: side)
-                            } else {
-                                Text("·").foregroundStyle(.secondary).frame(width: side, height: side)
-                            }
+                        VStack(spacing: 3) {
+                            Text("\(number)").font(.caption.bold())
+                            Text(entered ? "\(gross)" : "·")
+                                .font(.body.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                                .foregroundStyle(selected ? Color.white : scoreColor(diff))
                         }
-                        .frame(maxWidth: .infinity, minHeight: GolfSpace.target)
-                        .contentShape(Rectangle())
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .foregroundStyle(selected ? Color.white : Color.primary)
+                        .background(selected ? Color.fairway : Color(.secondarySystemGroupedBackground),
+                                    in: RoundedRectangle(cornerRadius: 9))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Hole \(number)")
-                    .accessibilityValue(entered
-                        ? GolfScoreMark.spokenScore(gross: gross, par: round.par[h]) : "Not played")
+                    .accessibilityValue(entered ? GolfScoreMark.spokenScore(gross: gross, par: round.par[h]) : "Not entered")
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
+            }
+        }
+    }
+
+    private func scoreColor(_ difference: Int) -> Color {
+        if difference < 0 { return .green }
+        if difference == 0 { return .primary }
+        return difference == 1 ? .orange : .red
+    }
+
+    private func adjust(_ field: GolfField, hole: Int, increase: Bool) {
+        changeScore { score in
+            if increase {
+                GolfRules.incrementCounter(&score, hole: hole, field: field)
+            } else {
+                GolfRules.subtractOrUndoPenalty(&score, hole: hole, field: field)
             }
         }
     }
@@ -434,7 +409,7 @@ struct ScoringView: View {
         return VStack(spacing: 18) {
             Text("Hole \(round.courseHoleNumber(for: hole)) · Fairway?").font(.title2.bold())
             HStack {
-                ForEach([GolfFairwayState.hit, .missed, GolfFairwayState.none], id: \.rawValue) { answer in
+                ForEach([GolfFairwayState.hit, .missed, .none], id: \.rawValue) { answer in
                     Button {
                         appState.promptedFairways.insert(hole)
                         appState.updateActiveRound { r in
@@ -445,10 +420,10 @@ struct ScoringView: View {
                         appState.hapticLight()
                     } label: {
                         Text(answer == .hit ? "Hit" : answer == .missed ? "Missed" : "Skip")
-                            .font(.title3.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 54)
-                            .background(answer == GolfFairwayState.none ? Color.clear : Color(.secondarySystemFill),
-                                        in: RoundedRectangle(cornerRadius: 14))
-                            .contentShape(Rectangle())
+                            .font(.headline).frame(maxWidth: .infinity, minHeight: 54)
+                            .background(answer == .hit ? Color.green.opacity(0.25) :
+                                answer == .missed ? Color.orange.opacity(0.3) : Color(.tertiarySystemFill),
+                                in: RoundedRectangle(cornerRadius: 14))
                     }
                     .buttonStyle(.plain)
                 }
@@ -460,54 +435,11 @@ struct ScoringView: View {
     }
 }
 
-private struct CounterWheel: View {
-    let title: String
-    let range: ClosedRange<Int>
-    let onDone: (Int) -> Void
-    @State private var selection: Int
-    @Environment(\.dismiss) private var dismiss
-
-    init(title: String, range: ClosedRange<Int>, selection: Int, onDone: @escaping (Int) -> Void) {
-        self.title = title
-        self.range = range
-        self.onDone = onDone
-        _selection = State(initialValue: selection)
-    }
-
-    var body: some View {
-        NavigationStack {
-            Picker(title, selection: $selection) {
-                ForEach(range, id: \.self) { Text("\($0)").tag($0) }
-            }
-            .pickerStyle(.wheel)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        onDone(selection)
-                        dismiss()
-                    }
-                }
-            }
-        }
-        .presentationDetents([.height(280)])
-    }
-}
-
 private struct MarkSheet: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     let round: GolfRound
-    @State private var field: GolfField
-
-    init(round: GolfRound, field: GolfField) {
-        self.round = round
-        _field = State(initialValue: field)
-    }
+    let field: GolfField
 
     var body: some View {
         let hole = round.currentHole
@@ -518,11 +450,6 @@ private struct MarkSheet: View {
         return NavigationStack {
             List {
                 Section {
-                    Picker("Shot", selection: $field) {
-                        Text(GolfField.out100.shortName).tag(GolfField.out100)
-                        Text(GolfField.in100.shortName).tag(GolfField.in100)
-                    }
-                    .pickerStyle(.segmented)
                     ForEach(GolfPenaltyKind.allCases, id: \.rawValue) { kind in
                         Button {
                             appState.updateActiveRound { r in
@@ -534,33 +461,34 @@ private struct MarkSheet: View {
                         } label: {
                             HStack {
                                 Label(kind == .hazard ? "Hazard" : "Out of Bounds",
-                                      systemImage: kind == .hazard ? "drop" : "xmark.octagon")
+                                      systemImage: kind == .hazard ? "drop.fill" : "xmark.octagon.fill")
                                 Spacer()
-                                Text(kind.strokeCost == 1 ? "1 penalty stroke" : "\(kind.strokeCost) penalty strokes")
-                                    .font(.footnote).foregroundStyle(.secondary)
+                                Text("+\(kind.strokeCost)").monospacedDigit()
                             }
-                            .foregroundStyle(Color.primary)
-                            .frame(minHeight: GolfSpace.target).contentShape(Rectangle())
+                            .font(.headline).frame(minHeight: 44).contentShape(Rectangle())
                         }
                         .disabled(full)
                     }
+                } header: {
+                    Text(field.displayName)
                 } footer: {
-                    Text(full ? "Limit reached for this hole." : "Adds the shot and its penalty strokes.")
+                    Text(full ? "Limit reached for this hole." : "Adds one shot plus the penalty shown.")
                 }
-                Toggle(isOn: Binding(
-                    get: { appState.activeRound?.players[slot].score.bunkers[hole] ?? false },
-                    set: { value in
-                        appState.updateActiveRound { r in
-                            GolfRules.seedHoleAtPar(&r.players[slot].score, hole: hole, par: r.par[hole])
-                            r.players[slot].score.bunkers[hole] = value
+                if field == .in100 {
+                    Toggle(isOn: Binding(
+                        get: { appState.activeRound?.players[slot].score.bunkers[hole] ?? false },
+                        set: { value in
+                            appState.updateActiveRound { r in
+                                GolfRules.seedHoleAtPar(&r.players[slot].score, hole: hole, par: r.par[hole])
+                                r.players[slot].score.bunkers[hole] = value
+                            }
                         }
+                    )) {
+                        Label("Greenside Bunker", systemImage: "mountain.2.fill")
                     }
-                )) {
-                    Label("Greenside Bunker", systemImage: "mountain.2")
                 }
-                .tint(.fairway)
-                // Putts marks only come from imported rounds, but they must stay removable.
-                ForEach(GolfField.allCases) { marked in
+                // Imported putt marks have no dedicated Mark button.
+                ForEach([field, GolfField.putts]) { marked in
                     if let event = score.penalties(hole: hole, field: marked).last {
                         Button(role: .destructive) {
                             appState.updateActiveRound { r in
@@ -568,13 +496,12 @@ private struct MarkSheet: View {
                             }
                             dismiss()
                         } label: {
-                            Label("Undo \(event.kind.shortTag) on \(marked.shortName)",
-                                  systemImage: "arrow.uturn.backward")
+                            Label("Undo \(event.kind.shortTag) on \(marked.shortName)", systemImage: "arrow.uturn.backward")
                         }
                     }
                 }
             }
-            .navigationTitle("Penalties · Hole \(round.courseHoleNumber(for: hole))")
+            .navigationTitle("Mark · Hole \(round.courseHoleNumber(for: hole))")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
         }

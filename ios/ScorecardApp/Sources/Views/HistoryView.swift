@@ -271,10 +271,11 @@ struct ArchivedRoundMenuView: View {
     let onStartEdit: () -> Void
 
     @State private var confirmDelete = false
+    @State private var showCard = false
     @State private var activeModal: Modal?
 
     enum Modal: Identifiable {
-        case card, stats, holes, share
+        case stats, holes, share
         var id: Int { hashValue }
     }
 
@@ -361,7 +362,7 @@ struct ArchivedRoundMenuView: View {
                     spacing: 12
                 ) {
                     menuTile("View Card", subtitle: "Full scorecard", icon: "tablecells", color: .blue) {
-                        activeModal = .card
+                        showCard = true
                     }
                     menuTile("Hole by Hole", subtitle: "\(round.holeCount) holes", icon: "list.number", color: .teal) {
                         activeModal = .holes
@@ -404,10 +405,12 @@ struct ArchivedRoundMenuView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Archived Round")
         .navigationBarTitleDisplayMode(.inline)
+        .fullScreenCover(isPresented: $showCard) {
+            NavigationStack { ScorecardTableView(round: round) }
+        }
         .sheet(item: $activeModal) { modal in
             NavigationStack {
                 switch modal {
-                case .card: ScorecardTableView(round: round)
                 case .stats: RoundStatisticsView(round: round, playerSlot: playerSlot)
                 case .holes: HoleReviewView(round: round, playerSlot: playerSlot)
                 case .share: ShareRoundSheet(round: round)

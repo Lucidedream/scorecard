@@ -20,7 +20,6 @@ struct ScorecardTableView: View {
     private enum Column {
         case hole(Int)
         case total(String, Range<Int>)
-        case gap
     }
 
     private var hasPar: Bool { GolfStats.hasPar(round) }
@@ -38,24 +37,28 @@ struct ScorecardTableView: View {
     var body: some View {
         GeometryReader { proxy in
             let landscape = proxy.size.width > proxy.size.height
-            let width = proxy.size.width - 12
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    heading
-                    let layout = blocks(landscape: landscape)
-                    ForEach(layout.indices, id: \.self) { index in
-                        block(layout[index], width: width, landscape: landscape)
-                    }
-                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                    toParLine
-                }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 4)
+            ViewThatFits(in: .vertical) {
+                card(landscape: landscape)
+                ScrollView { card(landscape: landscape) }
             }
         }
         .navigationTitle("Scorecard")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Done") { dismiss() } }
+    }
+
+    private func card(landscape: Bool) -> some View {
+        let layout = blocks(landscape: landscape)
+        return VStack(alignment: .leading, spacing: 10) {
+            heading.fixedSize(horizontal: false, vertical: true)
+            ForEach(layout.indices, id: \.self) { index in
+                block(layout[index], landscape: landscape)
+            }
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            roundTotals.fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
     }
 
     private var heading: some View {
@@ -68,43 +71,59 @@ struct ScorecardTableView: View {
         .foregroundStyle(.secondary)
     }
 
-    @ViewBuilder
-    private var toParLine: some View {
-        let standings = slots.compactMap { slot -> String? in
-            let player = round.players[slot]
-            guard GolfStats.thru(round, player.score) > 0 else { return nil }
-            return "\(player.name) \(GolfStats.toParWords(GolfStats.toPar(round, player.score)))"
+    private var roundTotals: some View {
+        Grid(horizontalSpacing: 16, verticalSpacing: 10) {
+            GridRow {
+                Text("Round Total")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text("Gross").gridColumnAlignment(.trailing)
+                if hasPar { Text("To Par").gridColumnAlignment(.trailing) }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+            ForEach(slots, id: \.self) { slot in
+                let player = round.players[slot]
+                let score = player.score
+                let played = GolfStats.thru(round, score) > 0
+                Divider().gridCellUnsizedAxes(.horizontal)
+                GridRow {
+                    Text(player.name)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(played ? "\(GolfStats.score(round, score))" : "—")
+                        .font(.title3.bold())
+                    if hasPar {
+                        Text(played ? GolfStats.toParWords(GolfStats.toPar(round, score)) : "—")
+                    }
+                }
+                .font(.body.weight(.semibold))
+                .accessibilityElement(children: .combine)
+            }
         }
-        if hasPar && !standings.isEmpty {
-            Text("To par: \(standings.joined(separator: " · "))")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
+        .monospacedDigit()
+        .padding(.horizontal, GolfSpace.margin)
+        .padding(.vertical, 6)
     }
 
     private func blocks(landscape: Bool) -> [[Column]] {
         let holes = { (range: Range<Int>) -> [Column] in range.map { Column.hole($0) } }
         guard round.holeCount > 9 else {
-            return [holes(0..<round.holeCount) + [.total("TOT", 0..<round.holeCount)]]
+            return [holes(0..<round.holeCount)]
         }
         let front = 0..<9
         let back = 9..<round.holeCount
-        let all = 0..<round.holeCount
         let out = holes(front) + [Column.total("OUT", front)]
-        let inward = holes(back) + [Column.total("IN", back), Column.total("TOT", all)]
-        // The gap keeps the front nine's columns above the back nine's.
-        return landscape ? [out + inward] : [out + [Column.gap], inward]
+        let inward = holes(back) + [Column.total("IN", back)]
+        return landscape ? [out + inward] : [out, inward]
     }
 
     private func fixedWidth(_ column: Column) -> CGFloat {
         switch column {
         case .hole: return 0
-        case .total(let name, _): return name == "TOT" ? 32 : 30
-        case .gap: return 32
+        case .total: return 30
         }
     }
 
-    private func height(_ row: Row) -> CGFloat {
+    private func minimumHeight(_ row: Row) -> CGFloat {
         switch row {
         case .hole: return 28
         case .yards, .si: return 18
@@ -113,25 +132,31 @@ struct ScorecardTableView: View {
         }
     }
 
-    private func block(_ columns: [Column], width: CGFloat, landscape: Bool) -> some View {
+    private func block(_ columns: [Column], landscape: Bool) -> some View {
         let labelWidth: CGFloat = landscape ? 60 : 48
         let holesAcross = landscape ? round.holeCount : 9
         let fixed = columns.reduce(CGFloat(0)) { $0 + fixedWidth($1) }
-        let holeWidth = max(0, (width - labelWidth - fixed) / CGFloat(holesAcross))
-        return HStack(spacing: 0) {
-            labels.frame(width: labelWidth)
-            ForEach(columns.indices, id: \.self) { index in
-                column(columns[index], holeWidth: holeWidth)
+        let minimum = rows.reduce(CGFloat(0)) { $0 + minimumHeight($1) }
+        return GeometryReader { space in
+            let holeWidth = max(0, (space.size.width - labelWidth - fixed) / CGFloat(holesAcross))
+            // Use the same scale for labels, scores and subtotals so their rules stay aligned.
+            let scale = max(1, space.size.height / minimum)
+            HStack(spacing: 0) {
+                labels(scale: scale).frame(width: labelWidth)
+                ForEach(columns.indices, id: \.self) { index in
+                    column(columns[index], holeWidth: holeWidth, scale: scale)
+                }
             }
         }
+        .frame(minHeight: minimum, maxHeight: .infinity)
     }
 
-    private var labels: some View {
+    private func labels(scale: CGFloat) -> some View {
         VStack(spacing: 0) {
             ForEach(rows, id: \.self) { row in
                 label(row)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .frame(height: height(row))
+                    .frame(height: minimumHeight(row) * scale)
                     .background(band(row))
                     .overlay(alignment: .bottom) { hairline }
             }
@@ -156,10 +181,10 @@ struct ScorecardTableView: View {
     }
 
     @ViewBuilder
-    private func column(_ column: Column, holeWidth: CGFloat) -> some View {
+    private func column(_ column: Column, holeWidth: CGFloat, scale: CGFloat) -> some View {
         switch column {
         case .hole(let hole):
-            let stack = cells(column, width: holeWidth)
+            let stack = cells(column, width: holeWidth, scale: scale)
             if let onSelectHole {
                 Button {
                     onSelectHole(hole)
@@ -177,22 +202,21 @@ struct ScorecardTableView: View {
                     .accessibilityLabel(spoken(hole))
             }
         case .total(let name, let holes):
-            cells(column, width: fixedWidth(column))
+            cells(column, width: fixedWidth(column), scale: scale)
                 .overlay(alignment: .leading) { heavyRule.frame(width: 1.5) }
                 .overlay(alignment: .trailing) { heavyRule.frame(width: 1.5) }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(spokenTotal(name, holes: holes))
-        case .gap:
-            Color.clear.frame(width: fixedWidth(column), height: 0)
         }
     }
 
-    private func cells(_ column: Column, width: CGFloat) -> some View {
+    private func cells(_ column: Column, width: CGFloat, scale: CGFloat) -> some View {
         VStack(spacing: 0) {
             ForEach(rows, id: \.self) { row in
+                let height = minimumHeight(row) * scale
                 // The margin keeps outlines in neighbouring holes apart.
-                cell(row, column, markSide: max(0, min(width - 3, 30)))
-                    .frame(width: width, height: height(row))
+                cell(row, column, markSide: max(0, min(width - 3, height - 4, 48)))
+                    .frame(width: width, height: height)
                     .background(isCurrentHeading(row, column) ? Color.fairway : band(row))
                     .overlay(alignment: .bottom) { hairline }
             }
@@ -203,8 +227,6 @@ struct ScorecardTableView: View {
     @ViewBuilder
     private func cell(_ row: Row, _ column: Column, markSide: CGFloat) -> some View {
         switch column {
-        case .gap:
-            Color.clear
         case .hole(let hole):
             switch row {
             case .hole:
@@ -290,7 +312,7 @@ struct ScorecardTableView: View {
     }
 
     private func spokenTotal(_ name: String, holes: Range<Int>) -> String {
-        let title = name == "TOT" ? "Total" : "\(name.capitalized) total"
+        let title = "\(name.capitalized) total"
         let players = slots.map { slot in
             let sum = total(slot, holes: holes)
             return "\(round.players[slot].name) \(sum == "·" ? "not played" : sum)"
