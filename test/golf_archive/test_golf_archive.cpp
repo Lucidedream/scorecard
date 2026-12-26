@@ -2,6 +2,7 @@
 #include <HalStorage.h>
 #include <gtest/gtest.h>
 
+#include "GolfCareerScan.h"
 #include "GolfCsv.h"
 #include "GolfPenalty.h"
 #include "GolfRoundFile.h"
@@ -223,6 +224,31 @@ TEST_F(GolfTrendsArchiveTest, NewestFiftySelectedRowsAreChosenBeforeCompletionFi
   golfStorageFault = nullptr;
   EXPECT_EQ(count, 50);
   EXPECT_EQ(scan(2).rounds, 50);
+}
+
+TEST_F(GolfTrendsArchiveTest, CareerScanExcludesCurrentArchiveWithoutReopeningIndexPerRound) {
+  ASSERT_EQ(RoundArchive::archive(round(false)), RoundArchiveResult::Complete);
+  ASSERT_EQ(RoundArchive::archive(round(true)), RoundArchiveResult::Complete);
+  auto current = round(false);
+  current.players[0].score.out100[0] = 1;
+  char filename[GOLF_ROUND_FILENAME_BUFFER_SIZE]{};
+  ASSERT_EQ(RoundArchive::archive(current, filename), RoundArchiveResult::Complete);
+
+  GolfCareerScanScratch scratch{};
+  GolfCareerTally others{};
+  indexOpens = 0;
+  golfStorageFault = countIndexAccess;
+  ASSERT_TRUE(RoundArchive::recoverIndex(scratch.recovery));
+  const int recoveryOpens = indexOpens;
+  indexOpens = 0;
+  ASSERT_TRUE(golfScanCareer(scratch, 0, filename, others, nullptr, nullptr));
+  EXPECT_EQ(indexOpens, recoveryOpens + 1);
+  EXPECT_EQ(others.rounds, 1);
+  EXPECT_EQ(others.lowestRound, 90);
+
+  GolfCareerTally otherPlayer{};
+  ASSERT_TRUE(golfScanCareer(scratch, 2, filename, otherPlayer, nullptr, nullptr));
+  EXPECT_EQ(otherPlayer.rounds, 2);
 }
 
 TEST_F(GolfTrendsArchiveTest, IndexReadFailureDoesNotPublishPartialResults) {

@@ -9,6 +9,8 @@ struct GolfWorstHole {
   int16_t toPar;
 };
 
+// A hole is entered once it has strokes; penalties alone do not count.
+bool golfHoleEntered(const GolfPlayerScore& score, uint8_t hole);
 uint8_t golfLongGame(const GolfRound& round, const GolfPlayerScore& score, uint8_t hole);
 uint16_t golfPenaltyTotal(const GolfRound& round, const GolfPlayerScore& score);
 uint16_t golfHoleScore(const GolfRound& round, const GolfPlayerScore& score, uint8_t hole);

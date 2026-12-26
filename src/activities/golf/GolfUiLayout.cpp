@@ -8,10 +8,15 @@
 #include <HalPowerManager.h>
 #include <MappedInputManager.h>
 
+#include <cstdio>
+
 #include "CrossPointSettings.h"
+#include "GolfLargeNumber.h"
 #include "components/UIScale.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "fontIds.h"
+#include "golf/GolfStats.h"
 
 namespace golfui {
 
@@ -39,6 +44,45 @@ fui::Rect bezelSafeRect(const GfxRenderer& renderer) {
 }
 
 }  // namespace
+
+void drawHoleScore(const GfxRenderer& renderer, const fui::Rect cell, const GolfRound& round,
+                   const GolfPlayerScore& score, const uint8_t hole, const bool ink, const ScoreView view) {
+  const int strokes = golfHoleScore(round, score, hole);
+  const int delta = golfScoreVsPar(round, score, hole);
+  const auto mark = scoreMark(cell, delta, view);
+  const bool large = view == ScoreView::Review;
+  const int cx = cell.x + cell.width / 2;
+  const int cy = cell.y + cell.height / 2;
+  if (!strokes) {
+    renderer.fillRect(cx - 1, cy - 1, 3, 3, ink);
+    return;
+  }
+  for (int i = 0; i < mark.count; ++i) {
+    const int side = mark.side - 2 * i * mark.spacing;
+    renderer.drawRoundedRect(cx - side / 2, cy - side / 2, side, side, mark.stroke, delta < 0 ? side / 2 : 0, ink);
+  }
+
+  char number[6];
+  snprintf(number, sizeof(number), "%d", strokes);
+  if (!large) {
+    for (const int font : {UI_10_FONT_ID, SMALL_FONT_ID}) {
+      const int width = renderer.getTextWidth(font, number, EpdFontFamily::BOLD);
+      int32_t advance;
+      int height;
+      if (!renderer.getCodepointMetrics(font, '0', EpdFontFamily::BOLD, advance, height) || width > mark.digitSpace ||
+          height > mark.digitSpace)
+        continue;
+      renderer.drawText(font, cx - width / 2, cy + height / 2 - renderer.getFontAscenderSize(font), number, ink,
+                        EpdFontFamily::BOLD);
+      return;
+    }
+  }
+  const int widthLimit = strokes >= 100  ? mark.digitSpace / 2
+                         : strokes >= 10 ? mark.digitSpace * 5 / 6
+                                         : mark.digitSpace;
+  const int height = clampValue(widthLimit, 10, large ? 110 : 22);
+  golfDrawLargeNumber(renderer, cx, cy - height / 2, height, strokes, ink);
+}
 
 TouchFooterLayout touchFooterLayout(const GfxRenderer& renderer) {
   return makeTouchFooterLayout(bezelSafeRect(renderer));

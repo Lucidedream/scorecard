@@ -34,7 +34,13 @@ static_assert(sizeof(GolfHistoryEntry) <= 96);
 
 using GolfHistoryMalformedCallback = void (*)(uint32_t lineNumber, void* user);
 
-class GolfHistoryReader {
+// Lists need summary fields; scans need only the filenames from the same player window.
+struct GolfHistoryFile {
+  char filename[GOLF_ROUND_FILENAME_BUFFER_SIZE];
+};
+
+template <typename Entry>
+class GolfHistoryWindow {
  public:
   bool reset(uint8_t playerSlot);
   void feed(const char* data, size_t size, GolfHistoryMalformedCallback malformedCallback = nullptr,
@@ -45,10 +51,10 @@ class GolfHistoryReader {
   bool overflowed() const { return validRows > GOLF_HISTORY_CAPACITY; }
   uint32_t totalValidRows() const { return validRows; }
   uint8_t playerSlot() const { return playerSlot_; }
-  const GolfHistoryEntry& newest(uint8_t index) const;
+  const Entry& newest(uint8_t index) const;
 
  private:
-  GolfHistoryEntry entries[GOLF_HISTORY_CAPACITY]{};
+  Entry entries[GOLF_HISTORY_CAPACITY]{};
   char line[GOLF_CSV_ROW_BUFFER_SIZE]{};
   uint32_t lineNumber = 1;
   uint32_t validRows = 0;
@@ -60,6 +66,9 @@ class GolfHistoryReader {
 
   void acceptLine(GolfHistoryMalformedCallback malformedCallback, void* callbackUser);
 };
+
+using GolfHistoryReader = GolfHistoryWindow<GolfHistoryEntry>;
+using GolfHistoryFiles = GolfHistoryWindow<GolfHistoryFile>;
 
 bool golfHistoryShowsToPar(const GolfHistoryEntry& entry);
 

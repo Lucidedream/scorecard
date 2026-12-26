@@ -20,20 +20,13 @@ class GolfCardActivity final : public Activity, protected UiAppHost {
   void render(RenderLock&&) override;
 
  private:
-  static constexpr uint8_t MAX_TABLE_ROWS = GolfRound::MAX_PLAYERS + 2;
-  static constexpr uint8_t MAX_DATA_COLS = 11;
-  static constexpr uint8_t LABEL_COLUMN_UNITS = 2;
   static constexpr freeink::ui::ActionId ACTION_TAB = 1;
 
   // GolfRound is 922 bytes. Activities are heap-owned, so the live/archive snapshot
   // stays here rather than consuming the embedded activity task stack.
   GolfRound round{};
-  char dataCells[MAX_TABLE_ROWS][MAX_DATA_COLS][8]{};
-  const char* dataPointers[MAX_DATA_COLS]{};
-  const char* labelPointer[1]{};
   freeink::ui::TabItem segmentTabs[2]{};
   freeink::ui::TabBarProps tabProps{};
-  freeink::ui::TableProps tableProps{};
   freeink::ui::ButtonProps pillProps{};
   uint8_t playerSlots[GolfRound::MAX_PLAYERS]{};
   char playerLabels[GolfRound::MAX_PLAYERS][GOLF_PLAYER_LABEL_CAPACITY]{};
@@ -41,23 +34,14 @@ class GolfCardActivity final : public Activity, protected UiAppHost {
   uint8_t activeTab = 0;
   bool firstPaint = true;
   bool archived = false;
-  bool portraitLayout = false;
-  int16_t tableTop = 0;
-  int16_t tableHeight = 0;
-  int16_t dataLeft = 0;
-  int16_t dataWidth = 0;
-  uint8_t tableRows = 0;
-  uint8_t tableHeaderRows = 0;
-  uint8_t tableDataColumns = 0;
-  uint8_t tableFirstHole = 0;
+  bool hasYards = false;
 
   static void screenTrampoline(UiScreen& screen, void* user);
   static void tabTrampoline(const freeink::ui::ActionEvent& event, void* user);
   void buildScreen(UiScreen& screen);
-  void buildCard(UiScreen& screen, freeink::ui::Rect tableRect, uint8_t firstHole, const char* segmentLabel);
-  void buildPortraitCard(UiScreen& screen, freeink::ui::Rect tableRect, uint8_t firstHole, const char* segmentLabel);
+  void buildCard(UiScreen& screen, freeink::ui::Rect table, bool portrait);
+  void drawScoreCell(freeink::ui::Rect cell, uint8_t slot, uint8_t hole) const;
   void collectPlayers();
   void changeTab(int delta);
-  void drawPenaltyMarkers() const;
   void drawFooter() const;
 };

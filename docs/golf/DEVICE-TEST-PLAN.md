@@ -62,7 +62,8 @@ These layers are verified by reading only. No test suite can reach them:
    - Tap each end of the hole row, including the yardage, to open the menu.
      Swipe from the left edge in the menu to return. Open each tile and return.
      Cancel Finish and Abandon and verify the same player and hole.
-     Editing offers Tips but no Send, with Save and Discard confirmations.
+     Open Side games before entering a hole; its par preview must not change the results.
+     Editing offers Tips but no Send or Side games, with Save and Discard confirmations.
      On a button-only board verify the original list and rocker scoring.
 5. **Auto-sleep survives too.** Repeat, but let the idle timeout sleep it rather than
    pressing power. Both paths route through `enterDeepSleep()`; confirm both.
@@ -80,14 +81,43 @@ These layers are verified by reading only. No test suite can reach them:
    (preserving the other players' rows and JSON) and updates the selector once that player has
    no rounds left; **Delete round** on the last remaining player deletes the final index row
    and JSON file. Check the redesigned UI screens across portrait and landscape:
-   - **Archived round menu (X4 Pro):** 2×2 tiles (**View card**, **Hole by hole**, **Statistics**,
-     **Send to phone**) + bottom icon buttons (**Edit round**, **Delete round** or **Remove player**
-     in multiplayer). Vertical swipe must not leave a tile stuck inverted.
+   - **Archived round menu (X4 Pro):** six tiles (**View card**, **Hole by hole**,
+     **Statistics**, **Recap**, **Side games**, **Send to phone**; 2 columns in portrait, 3 in
+     landscape, all labels visible) + bottom icon buttons (**Edit round**, **Delete round** or
+     **Remove player** in multiplayer). Vertical swipe must not leave a tile stuck inverted.
+     On the X4 the list has the same eight actions, all on one screen.
    - **Edit round menu & Summary:** **Save changes**, **Discard changes**, and **Send to phone**
      all show icons; Trends and Summary align labels left and values right; long error messages wrap.
+     After finishing a round, **Send to phone** and **Recap** share the bottom bar with both
+     labels readable in portrait; on the X4 the front button labeled Recap opens it.
+     Verify both navigation directions with rotation-following enabled.
+   - **Recap:** left labels, bold right values, inverted section headers; portrait is one
+     column and landscape two, with all rows visible. Recap offers **Side games** for
+     groups and for solo rounds with all pars known, not on a solo Template round.
+     With two or more players, tap each pill and swipe both ways: "Reading rounds…" shows,
+     then that player's rows; tapping the active pill does nothing and nothing stays
+     inverted. The X4 has no pills and uses the Previous/Next footer. With one player,
+     there are no pills or Previous/Next.
+     Compare best and worst hole numbers, to-par values and marked gross scores against
+     View card for each player. Check penalties, tied scores and a round with no pars.
+     Switch players repeatedly and check free heap and the largest block after each scan.
+   - **Side games:** flat table with left names and right bold values, no boxed grid, in both
+     orientations. In a group round, leave one player without a score on a finished hole and
+     check that the hole still counts for skins and the others can win it. Verify a
+     result such as `Won 10&8` fits in portrait, and standings carry no hole marks.
    - **Scorecard & Tee info:** Portrait Scorecard renders vertical holes 1–9 with solid-fill
      **Front 9 / Back 9** pills and inverted `TOT` bar; landscape renders the horizontal table.
      Horizontal swipe switches tabs without sticking active state or conflicting with left-edge Back.
+   - **Score marks:** On a par 4, enter 2, 3, 4, 5, 6 and 7 strokes. Check double circle,
+     circle, plain number, square, double square and triple square on the bottom strip,
+     live and archived cards, History hole review and phone report. Compare the size
+     and spacing on the strip and both cards, including a four-player round with a
+     penalty tag. Check four outlines
+     at 8 and above, including a two-digit score. A penalty counts once and its tag
+     stays outside the mark. Check the current inverted cell, unplayed dots, unknown
+     par, mixed tees, 1–4 players and both nines in all four orientations. With four
+     players sharing a tee, verify long names retain distinct slot prefixes. Controls,
+     counters and totals above the strip must be unchanged.
    - **Course picker, Map browser & Statistics:** Active sort option uses solid black fill;
      History shows big-figure round cards; Map browser hole band shows `›` and opens Tee info;
      tapping Statistics body does not accidentally close it.

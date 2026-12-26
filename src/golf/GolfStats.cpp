@@ -20,6 +20,10 @@ bool parIsKnown(const uint8_t par) { return par >= 3 && par <= 6; }
 
 }  // namespace
 
+bool golfHoleEntered(const GolfPlayerScore& score, const uint8_t hole) {
+  return hole < GolfRound::MAX_HOLES && isEntered(score, hole);
+}
+
 uint8_t golfLongGame(const GolfRound& round, const GolfPlayerScore& score, const uint8_t hole) {
   if (hole >= holesInRound(round) || !isEntered(score, hole)) {
     return 0;

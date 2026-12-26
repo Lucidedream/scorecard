@@ -98,16 +98,18 @@ void golfFoldCareerRound(const GolfRound& round, const uint8_t slot, GolfCareerT
     }
   }
 
-  // Longest bogey-free run: consecutive entered holes at par or better. An
-  // entered hole with unknown par scores as "even" and extends the run; a
-  // not-entered hole breaks it.
-  uint8_t run = 0;
-  for (uint8_t hole = 0; hole < holes; ++hole) {
-    if (holeEntered(score, hole) && golfScoreVsPar(round, score, hole) <= 0) {
-      ++run;
-      if (run > tally.longestBogeyFreeRun) tally.longestBogeyFreeRun = run;
-    } else {
-      run = 0;
+  // Longest bogey-free run: consecutive entered holes at par or better; a
+  // not-entered hole breaks it. Only rounds with every par known count, since
+  // golfScoreVsPar() reads an unknown par as even.
+  if (golfHasPar(round)) {
+    uint8_t run = 0;
+    for (uint8_t hole = 0; hole < holes; ++hole) {
+      if (holeEntered(score, hole) && golfScoreVsPar(round, score, hole) <= 0) {
+        ++run;
+        if (run > tally.longestBogeyFreeRun) tally.longestBogeyFreeRun = run;
+      } else {
+        run = 0;
+      }
     }
   }
 
@@ -116,7 +118,8 @@ void golfFoldCareerRound(const GolfRound& round, const uint8_t slot, GolfCareerT
     snprintf(tally.lowestCourse, sizeof(tally.lowestCourse), "%s", round.courseName);
   }
   const uint16_t putts = golfPuttsTotal(round, score);
-  if (tally.fewestPutts == 0 || putts < tally.fewestPutts) tally.fewestPutts = putts;
+  // 0 is the "no record" value, so a round with no recorded putts is skipped.
+  if (putts != 0 && (tally.fewestPutts == 0 || putts < tally.fewestPutts)) tally.fewestPutts = putts;
 
   const uint16_t front = nineGross(round, score, 0);
   const uint16_t back = nineGross(round, score, 9);

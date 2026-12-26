@@ -9,6 +9,7 @@
 #include <cstdio>
 
 #include "GolfNavigation.h"
+#include "GolfRecapActivity.h"
 #include "GolfRoundExportActivity.h"
 #include "GolfUiLayout.h"
 #include "components/UITheme.h"
@@ -33,7 +34,21 @@ void GolfRoundSummaryActivity::onEnter() {
   app.setScreen(&GolfRoundSummaryActivity::screenTrampoline, this);
   app.on(
       1, [](const fui::ActionEvent&, void* user) { static_cast<GolfRoundSummaryActivity*>(user)->sendRound(); }, this);
+  app.on(
+      2, [](const fui::ActionEvent&, void* user) { static_cast<GolfRoundSummaryActivity*>(user)->openRecap(); }, this);
   requestUpdate();
+}
+
+// The recap reads the archived file, so it is offered only when there is one.
+void GolfRoundSummaryActivity::openRecap() {
+  app.clearTapFlash();
+  if (!archiveFilename[0]) return;
+  auto recap = makeUniqueNoThrow<GolfRecapActivity>(renderer, mappedInput, archiveFilename, entry.playerSlot);
+  if (!recap) {
+    LOG_ERR("GOLF", "OOM: recap activity (%u bytes)", static_cast<unsigned>(sizeof(GolfRecapActivity)));
+    return;
+  }
+  startActivityForResult(std::move(recap), nullptr);
 }
 
 void GolfRoundSummaryActivity::screenTrampoline(UiScreen& screen, void* user) {
@@ -42,10 +57,14 @@ void GolfRoundSummaryActivity::screenTrampoline(UiScreen& screen, void* user) {
 
 void GolfRoundSummaryActivity::loop() {
   golfui::FooterInput input(
-      mappedInput,
-      {tr(STR_BACK), archiveFilename[0] ? tr(STR_GOLF_EXPORT_SEND) : tr(STR_GOLF_EXPORT_SHARE_SUMMARY), "", ""});
+      mappedInput, {tr(STR_BACK), archiveFilename[0] ? tr(STR_GOLF_EXPORT_SEND) : tr(STR_GOLF_EXPORT_SHARE_SUMMARY), "",
+                    archiveFilename[0] ? tr(STR_GOLF_RECAP) : ""});
   if (input.wasReleased(golfui::FooterAction::Confirm)) {
     sendRound();
+    return;
+  }
+  if (archiveFilename[0] && input.releasedFrontNavigationDelta() > 0) {
+    openRecap();
     return;
   }
   if (input.wasReleased(golfui::FooterAction::Back)) {
@@ -86,15 +105,24 @@ void GolfRoundSummaryActivity::buildScreen(UiScreen& screen) {
   screen.setContentMargin(layout.contentMargins);
   if (mappedInput.hasTouch()) {
     const auto gap = screen.theme().spaceMd;
-    const auto sendRect = golfui::inset(screen.takeBottom(60, gap), {0, gap, 0, gap});
+    const bool portrait = screen.body().width < screen.body().height;
+    const auto bar = screen.takeBottom(60, gap);
+    // The recap reads the archived file, so the bar splits only when there is one.
+    const bool hasRecap = archiveFilename[0] != '\0';
     sendProps = {};
-    sendProps.label = archiveFilename[0] ? tr(STR_GOLF_EXPORT_SEND) : tr(STR_GOLF_EXPORT_SHARE_SUMMARY);
+    sendProps.label = hasRecap ? tr(STR_GOLF_EXPORT_SEND) : tr(STR_GOLF_EXPORT_SHARE_SUMMARY);
     sendProps.icon = fui::bitmapFromIcon(icon_smartphone_24);
-    sendProps.text = screen.theme().bodyText;
+    sendProps.text = hasRecap && portrait ? screen.theme().smallText : screen.theme().bodyText;
     sendProps.text.bold = true;
     sendProps.action = 1;
     sendProps.inputMask = fui::InputTouch;
-    screen.button(sendProps, sendRect);
+    screen.button(sendProps, golfui::inset(hasRecap ? golfui::tileCell(bar, 2, 0) : bar, {0, gap, 0, gap}));
+    if (hasRecap) {
+      sendProps.label = tr(STR_GOLF_RECAP);
+      sendProps.icon = fui::bitmapFromIcon(icon_book_open_24);
+      sendProps.action = 2;
+      screen.button(sendProps, golfui::inset(golfui::tileCell(bar, 2, 1), {0, gap, 0, gap}));
+    }
   }
   const bool hasPar = golfHistoryShowsToPar(entry);
   const char* labels[] = {tr(STR_GOLF_SCORE),           tr(STR_GOLF_TO_PAR),       tr(STR_GOLF_PUTTS),
@@ -155,9 +183,9 @@ void GolfRoundSummaryActivity::render(RenderLock&&) {
   const auto layout = golfui::chromeLayout(renderer, mappedInput, metrics.topPadding);
   golfui::drawHeader(renderer, layout.header, playerLabel, entry.course);
   renderUi();
-  golfui::drawFooter(
-      renderer, mappedInput,
-      {tr(STR_BACK), archiveFilename[0] ? tr(STR_GOLF_EXPORT_SEND) : tr(STR_GOLF_EXPORT_SHARE_SUMMARY), "", ""});
+  golfui::drawFooter(renderer, mappedInput,
+                     {tr(STR_BACK), archiveFilename[0] ? tr(STR_GOLF_EXPORT_SEND) : tr(STR_GOLF_EXPORT_SHARE_SUMMARY),
+                      "", archiveFilename[0] ? tr(STR_GOLF_RECAP) : ""});
   renderer.displayBuffer();
 }
 

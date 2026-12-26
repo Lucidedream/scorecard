@@ -3,7 +3,6 @@
 #if defined(CROSSPOINT_GOLF)
 
 #include <HalDisplay.h>
-#include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -14,14 +13,10 @@
 #include "GolfUiLayout.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
-#include "golf/GolfRoundFile.h"
-#include "golf/RoundArchive.h"
 
 namespace fui = freeink::ui;
 
 namespace {
-
-constexpr char INDEX_PATH[] = "/golf/rounds/index.csv";
 
 void formatTenths(const uint32_t value, char* out, const size_t size) {
   snprintf(out, size, tr(STR_GOLF_DECIMAL_FORMAT), static_cast<unsigned long>(value / 10),
@@ -70,9 +65,9 @@ void GolfCareerStatsActivity::onEnter() {
   golfFormatPlayerLabel(playerSlot, playerName, tr(STR_GOLF_PLAYER_LABEL_FORMAT), playerLabel, sizeof(playerLabel));
   firstPaint = true;
 
-  scratch = makeUniqueNoThrow<ScanScratch>();
+  scratch = makeUniqueNoThrow<GolfCareerScanScratch>();
   if (!scratch) {
-    LOG_ERR("GOLF", "OOM: career stats scan scratch (%u bytes)", static_cast<unsigned>(sizeof(ScanScratch)));
+    LOG_ERR("GOLF", "OOM: career stats scan scratch (%u bytes)", static_cast<unsigned>(sizeof(GolfCareerScanScratch)));
     scanError = true;
     scanning = false;
     requestUpdate();
@@ -83,66 +78,20 @@ void GolfCareerStatsActivity::onEnter() {
   // task (~1-3 s for a few dozen rounds is acceptable, CONTRACTS-V2 §33.4).
   requestUpdateAndWait();
   runScan();
+  scratch.reset();
   scanning = false;
   topItem = 0;
   requestUpdate();
 }
 
-void GolfCareerStatsActivity::logMalformed(const uint32_t lineNumber, void*) {
-  LOG_ERR("GOLF", "Malformed index row at line %lu", static_cast<unsigned long>(lineNumber));
-}
-
-bool GolfCareerStatsActivity::streamIndex() {
-  if (!Storage.exists(INDEX_PATH)) return true;  // no archived rounds is not an error
-  HalFile file;
-  if (!Storage.openFileForRead("GOLF", INDEX_PATH, file)) return false;
-  while (file.available() > 0) {
-    const int bytesRead = file.read(scratch->chunk, sizeof(scratch->chunk));
-    if (bytesRead <= 0) return false;
-    scratch->history.feed(scratch->chunk, static_cast<size_t>(bytesRead), &GolfCareerStatsActivity::logMalformed, this);
-  }
-  scratch->history.finish(&GolfCareerStatsActivity::logMalformed, this);
-  return true;
-}
-
-bool GolfCareerStatsActivity::resolveRoundFile(const uint8_t newestIndex) {
-  HalFile file;
-  if (!Storage.openFileForRead("GOLF", INDEX_PATH, file)) return false;
-  if (!scratch->locator.reset(playerSlot, newestIndex, scratch->history.totalValidRows())) return false;
-  while (file.available() > 0) {
-    const int bytesRead = file.read(scratch->chunk, sizeof(scratch->chunk));
-    if (bytesRead <= 0) break;
-    scratch->locator.feed(scratch->chunk, static_cast<size_t>(bytesRead));
-  }
-  if (!scratch->locator.finish()) return false;
-  snprintf(scratch->path, sizeof(scratch->path), "/golf/rounds/%s", scratch->locator.filename());
-  return loadGolfRoundFile(scratch->path, scratch->round);
+void GolfCareerStatsActivity::scanStarted(const uint16_t rounds, void* user) {
+  auto* self = static_cast<GolfCareerStatsActivity*>(user);
+  self->roundsToRead = rounds;
+  self->requestUpdateAndWait();  // repaint with the real "Reading N rounds…" count
 }
 
 void GolfCareerStatsActivity::runScan() {
-  if (!scratch->history.reset(playerSlot)) {
-    LOG_ERR("GOLF", "Career stats received invalid player slot %u", playerSlot);
-    scanError = true;
-    return;
-  }
-  if (!RoundArchive::recoverIndex(scratch->recovery)) {
-    LOG_ERR("GOLF", "Career stats refused unrecovered index.csv");
-    scanError = true;
-    return;
-  }
-  if (!streamIndex()) {
-    scanError = true;
-    return;
-  }
-
-  roundsToRead = scratch->history.count();
-  requestUpdateAndWait();  // repaint with the real "Reading N rounds…" count
-
-  for (uint16_t index = 0; index < roundsToRead; ++index) {
-    if (resolveRoundFile(static_cast<uint8_t>(index))) {
-      golfFoldCareerRound(scratch->round, playerSlot, tally);
-    }
-  }
+  scanError = !golfScanCareer(*scratch, playerSlot, nullptr, tally, &GolfCareerStatsActivity::scanStarted, this);
 }
 
 void GolfCareerStatsActivity::page(const int direction) {
@@ -327,15 +276,24 @@ void GolfCareerStatsActivity::buildBodyRows() {
   {
     RowSpec row{};
     snprintf(row.label, sizeof(row.label), "%s", tr(STR_GOLF_STATS_MOST_PARS));
-    snprintf(row.value, sizeof(row.value), "%u", static_cast<unsigned>(tally.mostPars));
-    snprintf(row.right, sizeof(row.right), "%s", tr(STR_GOLF_STATS_IN_A_ROUND));
+    // Without any round with pars, a 0 means "no data" rather than a record.
+    if (tally.mostPars == 0 && tally.parRounds == 0) {
+      snprintf(row.value, sizeof(row.value), "%s", dash);
+    } else {
+      snprintf(row.value, sizeof(row.value), "%u", static_cast<unsigned>(tally.mostPars));
+      snprintf(row.right, sizeof(row.right), "%s", tr(STR_GOLF_STATS_IN_A_ROUND));
+    }
     add(row);
   }
   {
     RowSpec row{};
     snprintf(row.label, sizeof(row.label), "%s", tr(STR_GOLF_STATS_BOGEY_FREE));
-    snprintf(row.value, sizeof(row.value), "%u", static_cast<unsigned>(tally.longestBogeyFreeRun));
-    snprintf(row.right, sizeof(row.right), "%s", tr(STR_GOLF_STATS_HOLES_WORD));
+    if (tally.parRounds == 0) {
+      snprintf(row.value, sizeof(row.value), "%s", dash);
+    } else {
+      snprintf(row.value, sizeof(row.value), "%u", static_cast<unsigned>(tally.longestBogeyFreeRun));
+      snprintf(row.right, sizeof(row.right), "%s", tr(STR_GOLF_STATS_HOLES_WORD));
+    }
     add(row);
   }
 }

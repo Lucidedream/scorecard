@@ -80,7 +80,7 @@ TEST(GolfUiLayout, CardRowsFitOneThroughFourPlayersInBothOrientationsAndAllHintE
       for (const bool hasTabs : {false, true}) {
         for (const bool hasPar : {false, true}) {
           const golfui::CardLayout layout =
-              golfui::makeCardLayout(chrome.body, hasTabs, 50, 10, players, hasPar, FONT_MINIMUM);
+              golfui::makeCardLayout(chrome.body, hasTabs, 50, 10, players, hasPar, FONT_MINIMUM, true);
           ASSERT_TRUE(layout.valid);
           EXPECT_TRUE(inside(chrome.body, layout.tabs));
           EXPECT_TRUE(inside(chrome.body, layout.table));
@@ -767,7 +767,7 @@ TEST(GolfScoringTouch, HeaderHoleStripAndMenuTargetsStaySeparateInBothOrientatio
     EXPECT_FALSE(overlaps(scoring.hole, scoring.counters[0]));
     EXPECT_EQ(scoring.nineStrip.bottom(), safe.bottom());
     const auto body = golfui::inset(safe, {110, 0, 8, 0});
-    for (const uint8_t count : {5, 6}) {
+    for (const uint8_t count : {5, 6, 7, 8}) {
       for (uint8_t i = 0; i < count; ++i) {
         const auto cell = golfui::roundMenuCell(body, count, i, 8);
         EXPECT_TRUE(inside(body, cell));
@@ -784,29 +784,135 @@ TEST(GolfScoringTouch, HeaderHoleStripAndMenuTargetsStaySeparateInBothOrientatio
   }
 }
 
+TEST(GolfUiLayout, ScoreMarksLeaveRoomForGrossStrokesAndStayInsideTheStrip) {
+  for (const auto test : cases()) {
+    const auto safe =
+        golfui::reserveHintEdge(golfui::inset({0, 0, test.width, test.height}, BEZEL), test.edge, HINT_RESERVE);
+    const auto layout = golfui::makeScoringLayout(safe, 15, 0, true, FONT_MINIMUM);
+    const int numberTop = golfui::nineStripNumberTop(layout.nineStrip, 16);
+    EXPECT_GE(numberTop, layout.nineStrip.y);
+    if (test.height > test.width) EXPECT_GT(numberTop, layout.nineStrip.y);
+    const auto cell = golfui::inset(golfui::nineStripCell(layout.nineStrip, 0), {16, 0, 0, 0});
+    for (int delta : {-3, -2, -1, 0, 1, 2, 3, 4, 99}) {
+      const auto mark = golfui::scoreMark(cell, delta, golfui::ScoreView::Compact);
+      EXPECT_EQ(mark.count, std::min(4, std::abs(delta)));
+      EXPECT_LT(mark.side, cell.width);
+      EXPECT_LT(mark.side, cell.height);
+      if (mark.count > 1) EXPECT_GT(mark.spacing, mark.stroke);
+      EXPECT_GE(mark.digitSpace, delta >= 4 ? 17 : 10);
+      if (mark.count) {
+        EXPECT_LT(numberTop + 16, cell.y + cell.height / 2 - mark.side / 2);
+        const int inner = mark.side - 2 * (mark.stroke + (mark.count - 1) * mark.spacing);
+        EXPECT_LT(mark.digitSpace * mark.digitSpace * (delta < 0 ? 2 : 1), inner * inner);
+      }
+    }
+  }
+}
+
+TEST(GolfUiLayout, StripOutlinesGrowTogetherAndLeaveRoomBetweenHoles) {
+  constexpr fui::Rect cell{0, 0, 51, 72};
+  for (const int sign : {-1, 1}) {
+    const auto single = golfui::scoreMark(cell, sign, golfui::ScoreView::Compact);
+    EXPECT_EQ(single.side, sign < 0 ? 40 : 36);
+    int previous = 0;
+    for (const int count : {1, 2, 3, 4}) {
+      const auto mark = golfui::scoreMark(cell, sign * count, golfui::ScoreView::Compact);
+      if (count < 4)
+        EXPECT_GT(mark.side, previous);
+      else
+        EXPECT_EQ(mark.side, previous);
+      EXPECT_GE(cell.width - mark.side, 5);
+      EXPECT_GE(mark.digitSpace, 15);
+      EXPECT_LT(mark.side, golfui::scoreMark(cell, sign * count, golfui::ScoreView::Review).side);
+      previous = mark.side;
+    }
+  }
+}
+
+TEST(GolfUiLayout, CardMatchesStripAndKeepsPenaltyTagsOutsideTheMark) {
+  constexpr fui::Rect strip{0, 0, 51, 72};
+  constexpr fui::Rect wide{25, 8, 120, 50};
+  constexpr fui::Rect narrow{10, 12, 54, 43};
+  for (const int delta : {-3, -2, -1, 0, 1, 2, 3, 4, 10}) {
+    const auto marked = golfui::cardScoreArea(wide, delta, 12);
+    EXPECT_EQ(marked.x + marked.width / 2, wide.x + wide.width / 2);
+    EXPECT_LE(marked.right(), wide.right() - 12);
+    if (delta) {
+      const auto onStrip = golfui::scoreMark(strip, delta, golfui::ScoreView::Compact);
+      const auto onCard = golfui::scoreMark(marked, delta, golfui::ScoreView::Compact);
+      EXPECT_EQ(onCard.side, onStrip.side);
+      EXPECT_EQ(onCard.stroke, onStrip.stroke);
+      EXPECT_EQ(onCard.spacing, onStrip.spacing);
+    }
+    const auto tight = golfui::cardScoreArea(narrow, delta, 12);
+    EXPECT_TRUE(inside(narrow, tight));
+    EXPECT_LE(tight.right(), narrow.right() - 12);
+    EXPECT_GE(golfui::scoreMark(tight, delta, golfui::ScoreView::Compact).digitSpace, 15);
+  }
+}
+
+TEST(GolfRecapLayout, TwelveRowsPillsAndButtonFitInBothOrientations) {
+  for (const auto screen : {fui::Rect{0, 0, 480, 800}, fui::Rect{0, 0, 800, 480}}) {
+    const auto body = golfui::inset(golfui::inset(screen, BEZEL), {golfui::GOLF_HEADER_HEIGHT + 8, 0, 8, 0});
+    const auto layout = golfui::makeRecapLayout(body, true, true, 8);
+    EXPECT_EQ(layout.twoColumns, screen.width > screen.height);
+
+    const int rows = layout.twoColumns ? 6 : 12;
+    const int rowHeight = golfui::recapRowHeight(layout.columns[0], rows);
+    EXPECT_GE(rowHeight, FONT_MINIMUM);
+    const auto row = golfui::evenRow(layout.columns[0], rows, 0);
+    for (const int delta : {-3, -2, -1, 1, 2, 3, 4}) {
+      const auto mark =
+          golfui::scoreMark({row.x, row.y, static_cast<int16_t>(rowHeight), static_cast<int16_t>(rowHeight)}, delta,
+                            golfui::ScoreView::Compact);
+      EXPECT_LT(mark.side, rowHeight);
+      EXPECT_GE(mark.digitSpace, delta == 4 ? 17 : 15);
+    }
+    EXPECT_TRUE(inside(body, layout.pills));
+    EXPECT_TRUE(inside(body, layout.button));
+    for (uint8_t column = 0; column < (layout.twoColumns ? 2 : 1); ++column) {
+      const auto area = layout.columns[column];
+      EXPECT_TRUE(inside(body, area));
+      EXPECT_FALSE(overlaps(layout.pills, area));
+      EXPECT_FALSE(overlaps(layout.button, area));
+      EXPECT_LE(area.y + rows * rowHeight, layout.button.y);
+    }
+    if (layout.twoColumns) {
+      EXPECT_FALSE(overlaps(layout.columns[0], layout.columns[1]));
+      EXPECT_EQ(layout.columns[0].height, layout.columns[1].height);
+    } else {
+      EXPECT_TRUE(layout.columns[1].empty());
+    }
+  }
+}
+
 TEST(GolfScoringTouch, PortraitScorecardColumnsTileWidthWithoutOverlap) {
   EXPECT_EQ(golfui::portraitCardRowCount(9), 11);
   EXPECT_EQ(golfui::portraitCardRowCount(18), 12);
   const fui::Rect safe = golfui::inset({0, 0, 480, 800}, BEZEL);
   const fui::Rect table{safe.x, static_cast<int16_t>(safe.y + 110), safe.width,
                         static_cast<int16_t>(safe.height - 118)};
-  for (const bool hasPar : {false, true}) {
-    for (uint8_t players = 1; players <= 4; ++players) {
-      const uint8_t cols = static_cast<uint8_t>(1 + (hasPar ? 1 : 0) + players);
-      const fui::Rect row = golfui::evenRow(table, golfui::portraitCardRowCount(18), 1);
-      EXPECT_GE(row.height, FONT_MINIMUM);
-      for (uint8_t c = 0; c < cols; ++c) {
-        const fui::Rect cell = golfui::portraitCardColumn(row, c, hasPar, players);
-        EXPECT_TRUE(inside(row, cell));
-        EXPECT_GE(cell.width, 36);
-        if (c > 0) {
-          const fui::Rect prev = golfui::portraitCardColumn(row, static_cast<uint8_t>(c - 1), hasPar, players);
-          EXPECT_FALSE(overlaps(prev, cell));
-          EXPECT_EQ(cell.x, prev.right());
+  for (const bool hasYards : {false, true}) {
+    for (const bool hasPar : {false, true}) {
+      for (uint8_t players = 1; players <= 4; ++players) {
+        const uint8_t cols = 1 + hasYards + hasPar + players;
+        const fui::Rect row = golfui::evenRow(table, golfui::portraitCardRowCount(18), 1);
+        EXPECT_GE(row.height, FONT_MINIMUM);
+        for (uint8_t c = 0; c < cols; ++c) {
+          const fui::Rect cell = golfui::portraitCardColumn(row, c, hasPar, players, hasYards);
+          EXPECT_TRUE(inside(row, cell));
+          EXPECT_GE(cell.width, 36);
+          if (c > 0) {
+            const fui::Rect prev =
+                golfui::portraitCardColumn(row, static_cast<uint8_t>(c - 1), hasPar, players, hasYards);
+            EXPECT_FALSE(overlaps(prev, cell));
+            EXPECT_EQ(cell.x, prev.right());
+          }
         }
+        EXPECT_EQ(golfui::portraitCardColumn(row, static_cast<uint8_t>(cols - 1), hasPar, players, hasYards).right(),
+                  row.right());
+        EXPECT_TRUE(golfui::portraitCardColumn(row, cols, hasPar, players, hasYards).empty());
       }
-      EXPECT_EQ(golfui::portraitCardColumn(row, static_cast<uint8_t>(cols - 1), hasPar, players).right(), row.right());
-      EXPECT_TRUE(golfui::portraitCardColumn(row, cols, hasPar, players).empty());
     }
   }
 }

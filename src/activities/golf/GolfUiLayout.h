@@ -397,6 +397,61 @@ constexpr fui::Rect nineStripCell(const fui::Rect strip, const uint8_t index) {
   return fui::Rect{static_cast<int16_t>(left), strip.y, static_cast<int16_t>(right - left), strip.height};
 }
 
+constexpr int nineStripNumberTop(const fui::Rect strip, const int numberHeight) {
+  // Use only the space above a centered score, keeping short landscape strips clear.
+  const int cellWidth = (strip.width + HOLE_STRIP_PAGE_SIZE - 1) / HOLE_STRIP_PAGE_SIZE;
+  return strip.y + clampValue((strip.height - numberHeight - cellWidth) / 2, 0, 5);
+}
+
+enum class ScoreView : uint8_t { Compact, Review };
+
+struct ScoreMark {
+  int side;
+  int count;
+  int stroke;
+  int spacing;
+  int digitSpace;
+};
+
+constexpr ScoreMark scoreMark(const fui::Rect cell, const int delta, const ScoreView view) {
+  const int available = maxValue(0, minValue(cell.width, cell.height) - 2);
+  const int count = minValue(4, delta < 0 ? -delta : delta);
+  int side = available;
+  int spacing;
+  int stroke;
+  if (view == ScoreView::Compact && count) {
+    // Similar enclosed areas for each pair. A fourth outline goes inward, not into the next cell.
+    constexpr int CIRCLES[] = {0, 40, 44, 46, 46};
+    constexpr int SQUARES[] = {0, 36, 39, 41, 41};
+    const int preferred = delta < 0 ? CIRCLES[count] : SQUARES[count];
+    side = clampValue(available - (count == 1 ? 2 : 0), 0, preferred);
+    const bool compact = count > 1 && side < preferred;
+    spacing = compact ? (delta < 0 ? 3 : 2) : (count == 4 ? 3 : 4);
+    stroke = compact || (delta < 0 && count == 4) ? 1 : 2;
+  } else {
+    // Reserve room for three digits even on a compact four-square score.
+    spacing = clampValue(minValue(side / 12, (side - 22) / 6), delta < 0 ? 3 : 2, 6);
+    stroke = maxValue(1, spacing / 2);
+  }
+  const int inset = count ? stroke + (count - 1) * spacing + 1 : 0;
+  const int inner = maxValue(0, side - 2 * inset);
+  // The digit box must fit inside the innermost circle, including its corners.
+  return {side, count, stroke, spacing, delta < 0 ? inner * 7 / 10 : inner};
+}
+
+void drawHoleScore(const GfxRenderer& renderer, fui::Rect cell, const GolfRound& round, const GolfPlayerScore& score,
+                   uint8_t hole, bool ink, ScoreView view);
+
+// Keep the score centered in the column unless the penalty tag needs some of its space.
+constexpr fui::Rect cardScoreArea(const fui::Rect cell, const int delta, const int tagWidth) {
+  if (!tagWidth) return cell;
+  const int16_t right = static_cast<int16_t>(tagWidth + 2);
+  const auto mark = scoreMark(cell, delta, ScoreView::Compact);
+  const int needed = mark.count ? mark.side + (mark.count == 1 ? 4 : 2) : 16;
+  const int16_t left = clampValue(cell.width - right - needed, 0, right);
+  return inset(cell, {0, right, 0, left});
+}
+
 constexpr int nineStripHoleAt(const fui::Rect strip, const uint8_t page, const uint8_t holeCount, const int x,
                               const int y) {
   if (page >= holeStripPageCount(holeCount)) return -1;
@@ -418,8 +473,12 @@ constexpr fui::Rect evenRow(const fui::Rect rect, const uint8_t count, const uin
 
 // The last two actions change round state and stay separate from the tool tiles.
 constexpr fui::Rect roundMenuCell(fui::Rect body, const uint8_t count, const uint8_t index, const int16_t gap) {
-  if ((count != 5 && count != 6) || index >= count) return {};
-  const auto tools = count - 2;
+  if (count < 5 || count > 8 || index >= count) return {};
+  const int tools = count - 2;
+  // Five or six tiles would need a third row in two columns, which is too short
+  // for a label in landscape, so a wide body takes three columns.
+  const int columns = tools > 4 && body.width > body.height ? 3 : 2;
+  const int rows = (tools + columns - 1) / columns;
   const int16_t actionHeight = clampValue(body.height / 5, 56, 80);
   if (index >= tools) {
     body.y += body.height - actionHeight;
@@ -427,8 +486,10 @@ constexpr fui::Rect roundMenuCell(fui::Rect body, const uint8_t count, const uin
     return inset(tileCell(body, 2, index - tools), {0, gap, 0, gap});
   }
   body.height -= actionHeight + 2 * gap;
-  const auto row = evenRow(body, 2, index / 2);
-  const auto cell = tools == 3 && index == 2 ? row : tileCell(row, 2, index % 2);
+  const int rowIndex = index / columns;
+  // A short last row shares its width between the tiles it has.
+  const int inRow = rowIndex == rows - 1 ? tools - rowIndex * columns : columns;
+  const auto cell = tileCell(evenRow(body, rows, rowIndex), inRow, index % columns);
   return inset(cell, {gap, gap, gap, gap});
 }
 
@@ -441,21 +502,67 @@ constexpr fui::Rect totalsCell(const fui::Rect rect, const uint8_t index) {
 
 constexpr uint8_t portraitCardRowCount(const uint8_t holeCount) { return holeCount > 9 ? 12 : 11; }
 
-// Column layout for the vertical portrait scorecard: Hole, optional Par, then players.
+struct RecapLayout {
+  fui::Rect pills{};       // empty without a player selector
+  fui::Rect button{};      // empty without the Side games button
+  fui::Rect columns[2]{};  // the second is empty unless twoColumns
+  bool twoColumns = false;
+};
+
+inline constexpr int RECAP_PILL_HEIGHT = 44;
+inline constexpr int RECAP_BUTTON_HEIGHT = 60;
+inline constexpr int RECAP_MAX_ROW_HEIGHT = 48;
+
+// A wide body puts Highlights and Personal bests side by side.
+constexpr RecapLayout makeRecapLayout(fui::Rect body, const bool hasPills, const bool hasButton, const int16_t gap) {
+  RecapLayout result{};
+  result.twoColumns = body.width > body.height;
+  if (hasPills) {
+    body = inset(body, {gap, 0, 0, 0});
+    result.pills = inset({body.x, body.y, body.width, RECAP_PILL_HEIGHT}, {0, gap, 0, gap});
+    body = inset(body, {static_cast<int16_t>(RECAP_PILL_HEIGHT + gap), 0, 0, 0});
+  }
+  if (hasButton) {
+    result.button = inset(
+        {body.x, static_cast<int16_t>(body.y + body.height - RECAP_BUTTON_HEIGHT), body.width, RECAP_BUTTON_HEIGHT},
+        {0, gap, 0, gap});
+    body = inset(body, {0, 0, static_cast<int16_t>(RECAP_BUTTON_HEIGHT + gap), 0});
+  }
+  if (result.twoColumns) {
+    const int16_t half = static_cast<int16_t>(gap / 2);
+    result.columns[0] = inset(tileCell(body, 2, 0), {0, half, 0, 0});
+    result.columns[1] = inset(tileCell(body, 2, 1), {0, 0, 0, half});
+  } else {
+    result.columns[0] = body;
+  }
+  return result;
+}
+
+// Row height shared by both columns, from the fuller one.
+constexpr int recapRowHeight(const fui::Rect column, const int rows) {
+  return rows > 0 ? minValue(column.height / rows, RECAP_MAX_ROW_HEIGHT) : 0;
+}
+
+// Hole, shared yardage if available, optional par, then one column per player.
 constexpr fui::Rect portraitCardColumn(const fui::Rect row, const uint8_t col, const bool hasPar,
-                                       const uint8_t playerCount) {
+                                       const uint8_t playerCount, const bool hasYards) {
   const uint8_t players = playerCount == 0 ? 1 : (playerCount > 4 ? 4 : playerCount);
-  const uint8_t totalCols = static_cast<uint8_t>(1 + (hasPar ? 1 : 0) + players);
+  const uint8_t firstPlayer = 1 + hasYards + hasPar;
+  const uint8_t totalCols = firstPlayer + players;
   if (col >= totalCols || row.width <= 0 || row.height <= 0) return {};
   const int holeW = clampValue(row.width / 8, 42, 60);
   const int parW = hasPar ? clampValue(row.width / 9, 36, 52) : 0;
   if (col == 0) return {row.x, row.y, static_cast<int16_t>(holeW), row.height};
-  if (hasPar && col == 1) {
-    return {static_cast<int16_t>(row.x + holeW), row.y, static_cast<int16_t>(parW), row.height};
+  const int yardsW = hasYards ? clampValue(row.width / 7, 50, 72) : 0;
+  if (hasYards && col == 1) {
+    return {static_cast<int16_t>(row.x + holeW), row.y, static_cast<int16_t>(yardsW), row.height};
   }
-  const int playerIdx = col - (hasPar ? 2 : 1);
-  const int playerStart = row.x + holeW + parW;
-  const int playerArea = maxValue(row.width - holeW - parW, 0);
+  if (col < firstPlayer) {
+    return {static_cast<int16_t>(row.x + holeW + yardsW), row.y, static_cast<int16_t>(parW), row.height};
+  }
+  const int playerIdx = col - firstPlayer;
+  const int playerStart = row.x + holeW + yardsW + parW;
+  const int playerArea = maxValue(row.right() - playerStart, 0);
   const int left = playerStart + static_cast<int32_t>(playerArea) * playerIdx / players;
   const int right = playerStart + static_cast<int32_t>(playerArea) * (playerIdx + 1) / players;
   return {static_cast<int16_t>(left), row.y, static_cast<int16_t>(right - left), row.height};
@@ -470,11 +577,12 @@ struct CardLayout {
 };
 
 constexpr CardLayout makeCardLayout(const fui::Rect content, const bool hasTabs, const int tabHeight, const int tabGap,
-                                    const uint8_t playerCount, const bool hasPar, const int fontMinimumRowHeight) {
+                                    const uint8_t playerCount, const bool hasPar, const int fontMinimumRowHeight,
+                                    const bool hasYards) {
   CardLayout result{};
   result.tabs = fui::Rect{content.x, content.y, content.width, 0};
   const uint8_t players = playerCount > 4 ? 4 : playerCount;
-  result.rowCount = static_cast<uint8_t>(1 + (hasPar ? 1 : 0) + players);
+  result.rowCount = static_cast<uint8_t>(1 + hasYards + hasPar + players);
   result.minimumRowHeight = maxValue(static_cast<int16_t>(fontMinimumRowHeight), 1);
   int cursor = content.y;
   int remaining = content.height;

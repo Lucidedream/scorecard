@@ -131,18 +131,19 @@ void GolfHoleReviewActivity::drawHoleBand(const freeink::ui::Rect rect) const {
 void GolfHoleReviewActivity::drawScoreBand(const freeink::ui::Rect rect) const {
   const uint16_t score = golfHoleScore(round, selectedPlayer().score, currentHole);
   const bool hasPar = golfHasPar(round);
-  const int offset = hasPar ? golfui::minValue(26, static_cast<int16_t>(rect.width / 12)) : 0;
-  const int center = rect.x + rect.width / 2 - offset;
-  const int digitHeight = golfui::clampValue(rect.height - 16, 32, 110);
-  golfDrawLargeNumber(renderer, center, rect.y + (rect.height - digitHeight) / 2, digitHeight, score);
-  if (hasPar) {
+  auto scoreCell = rect;
+  if (hasPar && score) {
     char toPar[8];
     golfFormatReviewToPar(static_cast<int16_t>(score) - round.par[currentHole], tr(STR_GOLF_EVEN),
                           tr(STR_GOLF_TO_PAR_POSITIVE_FORMAT), tr(STR_GOLF_TO_PAR_NEGATIVE_FORMAT), toPar,
                           sizeof(toPar));
     const int textY = rect.y + (rect.height - renderer.getLineHeight(NOTOSANS_18_FONT_ID)) / 2;
-    renderer.drawText(NOTOSANS_18_FONT_ID, center + digitHeight * 3 / 4, textY, toPar, true, EpdFontFamily::BOLD);
+    const int textWidth = renderer.getTextWidth(NOTOSANS_18_FONT_ID, toPar, EpdFontFamily::BOLD);
+    scoreCell.width -= textWidth + 24;
+    renderer.drawText(NOTOSANS_18_FONT_ID, scoreCell.right() + 12, textY, toPar, true, EpdFontFamily::BOLD);
   }
+  golfui::drawHoleScore(renderer, scoreCell, round, selectedPlayer().score, currentHole, true,
+                        golfui::ScoreView::Review);
   renderer.drawLine(rect.x, rect.y + rect.height - 1, rect.x + rect.width - 1, rect.y + rect.height - 1);
 }
 

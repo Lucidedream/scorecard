@@ -106,19 +106,19 @@ Entering a date on seven buttons is not worth it, and the X4 has no RTC.
 
 ### 5.1 The scorecard table
 
-Rows, in this order — it mirrors the entry order so the card reads the way it was filled:
+**View card** uses the same grid during play and in History. Holes run down the page
+in portrait and across it in landscape. The grid shows hole number, yardage (only
+when all players have the same known distances), par if known and each player's gross
+score including penalties. An 18-hole round splits Front / Back with OUT / IN and TOT;
+a 9-hole round has only TOT and no tabs. Totals never carry scoring marks.
 
-| Row | Source | Notes |
-| --- | --- | --- |
-| Hole | 1..holeCount | header |
-| Par | `par[i]` | omitted entirely on a par-free course |
-| Score | `in100 + out100` | derived, bold |
-| Putts | `putts[i]` | |
-| In 100 | `in100[i]` | includes putts, per §1 |
-| Out 100 | `out100[i]` | the long game |
-
-Unentered holes render as `·`, never `0`. An 18-hole round splits Front / Back with OUT
-/ IN / TOTAL columns; a 9-hole round is one table with a TOTAL column and no tabs.
+The bottom strip, card, History hole review, recap highlights and HTML reports use one circle per stroke
+under par (birdie, eagle, etc.) and one square per stroke over par (bogey, double
+bogey, etc.). Four outlines mean four or more; the number is always the actual score.
+Par and scores without a known par have no outline. An unplayed hole shows a dot
+on the device, even if the counters preview par. Live and archived cards use the same
+compact proportions as the bottom strip, shrinking only to fit the available space.
+Penalty tags sit outside the outlines.
 
 **On a par-free course, drop the Par row and every to-par figure** rather than printing
 zeros. `golfHasPar()` already reports this. A card that shows "+72" because par is
@@ -2207,7 +2207,10 @@ and a two-cell footer (`BACK` / `MORE`):
 4. **Around the green** — scrambling % (`golfScrambles` / `golfScrambleChances`), sand-save
    % (`golfSandSaves` / `golfSandSaveChances`), putts per GIR, 3-putt %.
 5. **Records** — lowest round (with course), lowest nine, fewest putts, most pars in a
-   round, longest bogey-free run of holes.
+   round, longest bogey-free run of holes. The bogey-free run counts only rounds where
+   every hole has a known par. A round with 0 recorded putts never changes fewest putts.
+   With no such par round, the bogey-free run shows `—`; most pars does too unless a
+   partly par-known round recorded one. A dash row has no unit suffix.
 
 A section with no data (no par 5s played, no bunkers recorded) shows `—` in its rows
 rather than disappearing, so the layout is stable. Rows past the fold reached with the
@@ -2603,7 +2606,8 @@ and has the same side effects as any hole change (§38.2's `jumpToHole` wrapper)
   viewed page does not contain the current hole, no cell is drawn inverted — the strip
   draws exactly what `drawHoleCells` produces for that page.
 * A round of nine holes or fewer has a single page and the swipe is a no-op.
-* The nine strip keeps its current height and appearance. No arrows or page label.
+* The nine strip keeps its height and hit targets. Scores use the marks in §5.1;
+  the penalty tag sits beside the hole number. No arrows or page label.
 
 Geometry and hit-testing are constexpr in `GolfUiLayout.h` and host-tested: the cell
 hit-test over a given strip rect (nine cells tile the width; cells past `holeCount` are
@@ -3331,9 +3335,11 @@ Every action a footer cell performed must stay reachable by touch:
 | All `GolfUiListActivity` lists | Select / ▲ ▼ | tap the row; Up/Down buttons and list scrolling |
 | Scorecard (Card), Tee info | ◀ ▶ tab | tap the tab/pill **or** horizontal swipe (portrait Scorecard stacks holes 1–9 vertically; landscape keeps horizontal table) |
 | Course-map browser | ◀ ▶ hole, **Tee** | horizontal swipe (existing); **tap the hole band** (chevron cue `›`) opens Tee info |
-| Archived round menu | Select / ▲ ▼ | 2×2 icon tiles (**View card**, **Hole by hole**, **Statistics**, **Send to phone**) + bottom icon buttons (**Edit round**, **Delete round / Remove player**) |
+| Archived round menu | Select / ▲ ▼ | 2-column (landscape 3-column) icon tiles (**View card**, **Hole by hole**, **Statistics**, **Recap**, **Side games**, **Send to phone**) + bottom icon buttons (**Edit round**, **Delete round / Remove player**) |
 | History player picker & rounds | Select / ▲ ▼ | solo golfers auto-open **History choice** and return to Golf Home on Back; archived rounds render as big-figure cards |
-| Round summary & Trends | Back / Send | left-aligned labels with right-aligned bold values; Summary **Send** button carries smartphone icon; Messages wrap up to 4 lines |
+| Round summary & Trends | Back / Send / Recap | left-aligned labels with right-aligned bold values; Summary **Send** button carries smartphone icon and, for a finished round, shares its bar with **Recap** (book icon); Messages wrap up to 4 lines |
+| Round recap | Back, Side games when available, ◀ ▶ player | **Side games** when available (§50.2); player name pills or horizontal swipe; left-edge swipe is Back |
+| Side games | Back only | left-edge swipe |
 | Hole review, Tip note, Round export pages | ◀ ▶ | **new** horizontal swipe, left = next, right = previous |
 | Round export | Next / Previous page (Confirm), Done (Back) | the horizontal swipe toggles Join ↔ Report; the left-edge swipe is Done; no extra block |
 | New round setup | Select, adjust, Start | Tap a nine, count, name, tee or Start round |
@@ -3357,9 +3363,9 @@ turn. Hold In 100 or To Score Zone to open Mark for that field, even if it
 wasn't selected. Putts has no Mark action. The FW chip remains independent.
 
 Only a tap on the hole row (including the number, dots, par or yardage) opens
-the round menu. View card, Hole map, Send to phone and Tips use the Golf Home
+the round menu. View card, Hole map, Send to phone, Tips and Side games use the Golf Home
 tile style. Finish and Abandon are separate confirmed actions. Editing omits
-Send and replaces those actions with Save changes and Discard changes.
+Send and Side games and replaces those actions with Save changes and Discard changes.
 Back returns to the same player and hole.
 
 The worker's report lists every golf screen with every action and how it is reached on the
@@ -3779,3 +3785,63 @@ was never synced.
 * The chosen date lives only on the page; it is not written back to the device.
 * The byte-for-byte text test still applies to rounds with a device date. Add a test for
   the undated path.
+
+## 50. Side games and round recap
+
+Both are read-only views derived from stored scores. They add no persisted field, file
+format or setting.
+
+### 50.1 Side games
+
+Gross scores only; there is no handicap or net scoring. A hole counts for a player once
+it is stored; the seeded par preview on the scoring screen does not count.
+
+* **Skins:** participants are enabled players with a score on at least one hole; with
+  fewer than two, all skins are zero. A hole every participant has a score on counts. A
+  hole only some have counts once it is finished (the round is archived, or a
+  participant has a score on a later hole in card order), so a pickup cannot win it. A
+  hole nobody has a score on never counts and adds nothing to the pot. On a counted
+  hole the lowest entered score alone wins the skin plus any carried, even if it is the
+  only score; a tie for lowest carries.
+* **Stableford points:** `max(0, 2 - (strokes - par))` per hole. Requires every hole to
+  have a known par.
+* **Match play** (two or more players): each player against the first enabled player,
+  over holes both have entered. Holes stop counting once the lead exceeds the holes left.
+  Shown as `AS`, `n UP`, `n DN`, or `Won n&m` / `Lost n&m`.
+* **Entry points:** the round menu (not while editing a past round), the History round
+  menu, and the recap.
+* **Layout (both orientations):** left-aligned names, right-aligned bold values, a 2 px
+  rule under the header and 1 px under each player. The match column has room for a
+  result such as `Won 10&8`. These are totals and standings, not marked hole scores.
+
+### 50.2 Round recap
+
+One player's archived round. It opens on the summary's or History player; with two or
+more enabled players, previous/next pages through them, wrapping and skipping disabled
+slots. Button boards use the Previous/Next footer and side buttons. Touch boards show
+one name pill per player (active one solid; tapping it does nothing) and also page by
+horizontal swipe. Each switch recomputes both sections, including a new history scan;
+nothing is cached per player.
+
+Rows use the shared stat style (left label, right-aligned bold value, 1 px rule) under
+inverted section headers. A wide screen puts Highlights and Personal bests in two
+columns. Recap offers **Side games** for a group or a solo round with all pars known.
+It uses a bottom button on touch boards and Confirm on button boards.
+
+* **Highlights** (needs known pars): holes under par, pars, best and worst hole (the
+  first on a tie), and the longest run of consecutive holes at par or better. Best and
+  worst show the hole number, score relative to par and gross strokes with the same
+  compact marks as the live strip (§5.1).
+* **Personal bests** (needs all 18 holes): lowest round, lowest nine, fewest putts, most
+  pars and longest bogey-free run, using the Career Stats definitions (§33.4). This round
+  must beat every *other* archived round; ties and a first round do not count. The last
+  two need known pars in this round and in at least one other complete round, so the
+  first round with pars is not a record. A round with 0 recorded putts sets no putts
+  record (§33.4). Like Career Stats, the comparison covers at most the newest 50 rounds,
+  and unreadable round files are skipped.
+* **Entry points:** the finished-round summary (**Recap** beside **Send to phone**; the
+  Next button on button boards) and the History round menu.
+
+Career Stats and the recap share `golfScanCareer()`. One pass through the index keeps
+the newest 50 filenames for the selected player. The scan reads those archives newest
+first and skips the current filename when comparing personal bests.

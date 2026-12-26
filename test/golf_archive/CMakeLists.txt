@@ -8,6 +8,8 @@ add_executable(golf_archive_tests test_golf_archive.cpp HostPersistence.cpp
   ${REPO_ROOT}/src/golf/GolfValidate.cpp
   ${REPO_ROOT}/src/golf/GolfCsv.cpp
   ${REPO_ROOT}/src/golf/GolfHistory.cpp
+  ${REPO_ROOT}/src/golf/GolfCareerScan.cpp
+  ${REPO_ROOT}/src/golf/GolfCareerStats.cpp
   ${REPO_ROOT}/src/golf/GolfTrends.cpp
   ${REPO_ROOT}/src/golf/GolfTrendsScan.cpp
   ${REPO_ROOT}/src/golf/GolfIndexMigrate.cpp

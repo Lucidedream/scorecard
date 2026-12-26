@@ -316,7 +316,20 @@ void holeBlock(Writer& w, const GolfExportData& d, uint8_t hole, GolfExportTrans
   w.metric("par", tr(Label::Par), r.par[hole], r.par[hole] >= 3 && r.par[hole] <= 6, missing);
   w.metric("si", tr(Label::Si), r.si[hole], r.hasSi && r.si[hole] > 0, missing);
   w.metric("yards", tr(Label::Yards), p.yards[hole], p.yards[hole] != 0, missing);
-  w.metric("gross_strokes", tr(Label::Score), golfHoleScore(r, s, hole), played, missing);
+  const int strokes = golfHoleScore(r, s, hole);
+  const int delta = golfScoreVsPar(r, s, hole);
+  if (w.format == Format::Html && delta) {
+    const int count = delta < -4 || delta > 4 ? 4 : delta < 0 ? -delta : delta;
+    w.raw("<div class=field><dt>");
+    w.text(tr(Label::Score));
+    w.raw("</dt><dd>");
+    for (int i = 0; i < count; ++i) w.raw(delta < 0 ? "<span class=under>" : "<span class=over>");
+    w.number(strokes);
+    for (int i = 0; i < count; ++i) w.raw("</span>");
+    w.raw("</dd></div>\n");
+  } else {
+    w.metric("gross_strokes", tr(Label::Score), strokes, played, missing);
+  }
   w.metric("putts", tr(Label::Putts), s.putts[hole], played, missing);
   w.metric("in100", tr(Label::In100), s.in100[hole], played, missing);
   w.metric("out100", tr(Label::Out100), s.out100[hole], played, missing);
@@ -501,7 +514,9 @@ bool GolfRoundExport::next(char* output, size_t capacity, size_t& written) {
           "gap:10px}a{padding:12px;background:#173f32;color:white;border-radius:8px;text-decoration:none}.field{"
           "display:flex;gap:16px;justify-content:space-between;padding:5px 0;border-bottom:1px solid "
           "#dce5de}dt{flex:1}dd{margin:0;flex:1;text-align:right;overflow-wrap:anywhere}section{break-inside:avoid}p{"
-          "line-height:1.5}@media print{nav,.help{display:none}}</style></head><body><h1>");
+          "line-height:1.5}.under,.over{display:inline-grid;place-items:center;min-width:2em;aspect-ratio:1;"
+          "border:1px solid;padding:2px;box-sizing:border-box;font-weight:bold}.under{border-radius:50%}"
+          "@media print{nav,.help{display:none}}</style></head><body><h1>");
       w.text(translate(Label::Title));
       w.raw("</h1><nav>");
     } else {

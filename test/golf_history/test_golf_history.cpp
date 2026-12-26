@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 
@@ -78,6 +79,25 @@ TEST(GolfHistory, KeepsSelectedRowsNewestFirstWhenUnderCapacity) {
   EXPECT_FALSE(reader.overflowed());
   EXPECT_STREQ(reader.newest(0).course, "Course 3");
   EXPECT_STREQ(reader.newest(1).course, "Course 1");
+}
+
+TEST(GolfHistory, CareerScanKeepsTheSameNewestFilenamesInOnePass) {
+  std::string input = HEADER;
+  for (int i = 1; i <= 53; ++i) input += row(i, 2) + row(i + 100, 0) + "malformed\n";
+  input += row(54, 2);
+  input.pop_back();  // An unterminated tail is not committed.
+  GolfHistoryFiles files;
+  ASSERT_TRUE(files.reset(2));
+  for (size_t offset = 0; offset < input.size(); offset += 13) {
+    files.feed(input.data() + offset, std::min<size_t>(13, input.size() - offset));
+  }
+  files.finish();
+  ASSERT_EQ(files.count(), GOLF_HISTORY_CAPACITY);
+  EXPECT_EQ(files.totalValidRows(), 53u);
+  EXPECT_STREQ(files.newest(0).filename, "round-0053.json");
+  EXPECT_STREQ(files.newest(49).filename, "round-0004.json");
+  ASSERT_TRUE(files.reset(1));
+  EXPECT_STREQ(files.newest(0).filename, "");
 }
 
 TEST(GolfHistory, SkipsMalformedRowsAndDiscardsTruncatedTail) {

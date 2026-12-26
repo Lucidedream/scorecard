@@ -8,59 +8,11 @@ namespace {
 
 bool isIndexHeader(const char* line) { return golfIndexHeaderVersion(line) != GolfIndexVersion::Unknown; }
 
-}  // namespace
-
-bool GolfHistoryReader::reset(const uint8_t playerSlot) {
-  lineNumber = 1;
-  validRows = 0;
-  lineLength = 0;
-  entryCount = 0;
-  nextEntry = 0;
-  lineOverflow = false;
-  playerSlot_ = playerSlot < GolfRound::MAX_PLAYERS ? playerSlot : GolfRound::NO_PLAYER;
-  return playerSlot_ != GolfRound::NO_PLAYER;
+void storeEntry(GolfHistoryFile& entry, const GolfIndexRow& parsed) {
+  memcpy(entry.filename, parsed.file, sizeof(entry.filename));
 }
 
-void GolfHistoryReader::feed(const char* data, const size_t size, const GolfHistoryMalformedCallback malformedCallback,
-                             void* callbackUser) {
-  if (data == nullptr || playerSlot_ == GolfRound::NO_PLAYER) return;
-  for (size_t index = 0; index < size; ++index) {
-    const char value = data[index];
-    if (value == '\n') {
-      acceptLine(malformedCallback, callbackUser);
-      ++lineNumber;
-      lineLength = 0;
-      lineOverflow = false;
-      continue;
-    }
-    if (value == '\r') continue;
-    if (static_cast<size_t>(lineLength) + 1 < sizeof(line)) {
-      line[lineLength++] = value;
-    } else {
-      lineOverflow = true;
-    }
-  }
-}
-
-void GolfHistoryReader::finish(const GolfHistoryMalformedCallback malformedCallback, void* callbackUser) {
-  if (lineLength > 0 && malformedCallback != nullptr) malformedCallback(lineNumber, callbackUser);
-  lineLength = 0;
-  lineOverflow = false;
-}
-
-void GolfHistoryReader::acceptLine(const GolfHistoryMalformedCallback malformedCallback, void* callbackUser) {
-  line[lineLength] = '\0';
-  if (lineLength == 0 || (lineNumber == 1 && isIndexHeader(line))) return;
-
-  GolfIndexRow parsed{};
-  if (lineOverflow || !golfParseIndexRow(line, parsed)) {
-    if (malformedCallback != nullptr) malformedCallback(lineNumber, callbackUser);
-    return;
-  }
-  // Filtering happens before both the 50-entry ring and valid-row ordinal.
-  if (parsed.playerSlot != playerSlot_) return;
-
-  GolfHistoryEntry& entry = entries[nextEntry];
+void storeEntry(GolfHistoryEntry& entry, const GolfIndexRow& parsed) {
   memcpy(entry.course, parsed.course, sizeof(entry.course));
   memcpy(entry.playerName, parsed.playerName, sizeof(entry.playerName));
   entry.dateYmd = 0;
@@ -81,18 +33,81 @@ void GolfHistoryReader::acceptLine(const GolfHistoryMalformedCallback malformedC
   entry.penaltiesRecorded = parsed.penaltiesRecorded;
   entry.fairwaysRecorded = parsed.fairwaysRecorded;
   entry.girRecorded = parsed.girRecorded;
+}
+
+}  // namespace
+
+template <typename Entry>
+bool GolfHistoryWindow<Entry>::reset(const uint8_t playerSlot) {
+  lineNumber = 1;
+  validRows = 0;
+  lineLength = 0;
+  entryCount = 0;
+  nextEntry = 0;
+  lineOverflow = false;
+  playerSlot_ = playerSlot < GolfRound::MAX_PLAYERS ? playerSlot : GolfRound::NO_PLAYER;
+  return playerSlot_ != GolfRound::NO_PLAYER;
+}
+
+template <typename Entry>
+void GolfHistoryWindow<Entry>::feed(const char* data, const size_t size,
+                                    const GolfHistoryMalformedCallback malformedCallback, void* callbackUser) {
+  if (data == nullptr || playerSlot_ == GolfRound::NO_PLAYER) return;
+  for (size_t index = 0; index < size; ++index) {
+    const char value = data[index];
+    if (value == '\n') {
+      acceptLine(malformedCallback, callbackUser);
+      ++lineNumber;
+      lineLength = 0;
+      lineOverflow = false;
+      continue;
+    }
+    if (value == '\r') continue;
+    if (static_cast<size_t>(lineLength) + 1 < sizeof(line)) {
+      line[lineLength++] = value;
+    } else {
+      lineOverflow = true;
+    }
+  }
+}
+
+template <typename Entry>
+void GolfHistoryWindow<Entry>::finish(const GolfHistoryMalformedCallback malformedCallback, void* callbackUser) {
+  if (lineLength > 0 && malformedCallback != nullptr) malformedCallback(lineNumber, callbackUser);
+  lineLength = 0;
+  lineOverflow = false;
+}
+
+template <typename Entry>
+void GolfHistoryWindow<Entry>::acceptLine(const GolfHistoryMalformedCallback malformedCallback, void* callbackUser) {
+  line[lineLength] = '\0';
+  if (lineLength == 0 || (lineNumber == 1 && isIndexHeader(line))) return;
+
+  GolfIndexRow parsed{};
+  if (lineOverflow || !golfParseIndexRow(line, parsed)) {
+    if (malformedCallback != nullptr) malformedCallback(lineNumber, callbackUser);
+    return;
+  }
+  // Filtering happens before both the 50-entry ring and valid-row ordinal.
+  if (parsed.playerSlot != playerSlot_) return;
+
+  storeEntry(entries[nextEntry], parsed);
   nextEntry = static_cast<uint8_t>((nextEntry + 1) % GOLF_HISTORY_CAPACITY);
   if (entryCount < GOLF_HISTORY_CAPACITY) ++entryCount;
   ++validRows;
 }
 
-const GolfHistoryEntry& GolfHistoryReader::newest(const uint8_t index) const {
-  static constexpr GolfHistoryEntry EMPTY{};
+template <typename Entry>
+const Entry& GolfHistoryWindow<Entry>::newest(const uint8_t index) const {
+  static constexpr Entry EMPTY{};
   if (index >= entryCount) return EMPTY;
   const uint8_t newestIndex =
       static_cast<uint8_t>((nextEntry + GOLF_HISTORY_CAPACITY - 1 - index) % GOLF_HISTORY_CAPACITY);
   return entries[newestIndex];
 }
+
+template class GolfHistoryWindow<GolfHistoryEntry>;
+template class GolfHistoryWindow<GolfHistoryFile>;
 
 bool golfHistoryShowsToPar(const GolfHistoryEntry& entry) { return entry.par != 0; }
 

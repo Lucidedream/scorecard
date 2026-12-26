@@ -9,6 +9,7 @@
 #include <cstdio>
 
 #include "GolfCardActivity.h"
+#include "GolfGamesActivity.h"
 #include "GolfNavigation.h"
 #include "GolfReviewFormat.h"
 #include "GolfRoundExportActivity.h"
@@ -34,6 +35,8 @@ const char* actionLabel(const golfmenu::Row action) {
       return tr(STR_GOLF_EXPORT_SEND);
     case golfmenu::TIPS:
       return tr(STR_GOLF_TIPS);
+    case golfmenu::GAMES:
+      return tr(STR_GOLF_GAMES);
     case golfmenu::FINISH:
       return tr(STR_GOLF_FINISH_ROUND);
     case golfmenu::ABANDON:
@@ -124,6 +127,15 @@ void GolfRoundMenuActivity::activateIndex(const int index) {
         return;
       }
       startActivityForResult(std::move(tips), nullptr);
+      return;
+    }
+    case golfmenu::GAMES: {
+      auto games = makeUniqueNoThrow<GolfGamesActivity>(renderer, mappedInput);
+      if (!games) {
+        LOG_ERR("GOLF", "OOM: side games activity (%u bytes)", static_cast<unsigned>(sizeof(GolfGamesActivity)));
+        return;
+      }
+      startActivityForResult(std::move(games), nullptr);
       return;
     }
     case golfmenu::SAVE_CHANGES:
@@ -231,6 +243,7 @@ void GolfRoundMenuActivity::drawTouchMenu(UiScreen& screen) const {
       const auto& icon = action == golfmenu::VIEW_CARD  ? icon_table_32
                          : action == golfmenu::HOLE_MAP ? icon_map_32
                          : action == golfmenu::SEND     ? icon_smartphone_32
+                         : action == golfmenu::GAMES    ? icon_land_plot_32
                                                         : icon_lightbulb_32;
       golfui::drawTile(screen, cell, ACTION_ROW, i, selected == i, fui::bitmapFromIcon(icon), rows[i].label);
     } else {

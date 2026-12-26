@@ -3,22 +3,23 @@
 #include "src/activities/golf/GolfRoundMenuRows.h"
 
 TEST(GolfRoundMenuRows, MapIsSecondAndDestructiveActionsKeepTheirIdentity) {
-  EXPECT_EQ(golfmenu::ROW_COUNT, 6);
+  EXPECT_EQ(golfmenu::ROW_COUNT, 7);
   EXPECT_EQ(golfmenu::rowAt(0), golfmenu::VIEW_CARD);
   EXPECT_EQ(golfmenu::rowAt(1), golfmenu::HOLE_MAP);
   EXPECT_EQ(golfmenu::rowAt(2), golfmenu::ABANDON);
   EXPECT_EQ(golfmenu::rowAt(3), golfmenu::FINISH);
   EXPECT_EQ(golfmenu::rowAt(4), golfmenu::SEND);
   EXPECT_EQ(golfmenu::rowAt(5), golfmenu::TIPS);
+  EXPECT_EQ(golfmenu::rowAt(6), golfmenu::GAMES);
 }
 
 TEST(GolfRoundMenuRows, InvalidRowsDoNotSelectAnAction) {
-  for (int index : {-100, -1, 6, 100}) EXPECT_EQ(golfmenu::rowAt(index), golfmenu::ROW_COUNT);
+  for (int index : {-100, -1, 7, 100}) EXPECT_EQ(golfmenu::rowAt(index), golfmenu::ROW_COUNT);
 }
 
 TEST(GolfRoundMenuRows, TouchToolsPrecedeConfirmedActionsAndEditNeverOffersLiveActions) {
   using namespace golfmenu;
-  constexpr Row live[] = {VIEW_CARD, HOLE_MAP, SEND, TIPS, FINISH, ABANDON};
+  constexpr Row live[] = {VIEW_CARD, HOLE_MAP, SEND, TIPS, GAMES, FINISH, ABANDON};
   constexpr Row edit[] = {VIEW_CARD, HOLE_MAP, TIPS, SAVE_CHANGES, DISCARD_CHANGES};
   for (const bool editing : {false, true}) {
     for (int index = 0; index < rowCount(editing); ++index) {

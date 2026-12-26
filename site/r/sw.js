@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='scorecard-report-v3';
+const CACHE='scorecard-report-v4';
 const ASSETS=['./','./index.html','./manifest.webmanifest'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',event=>{

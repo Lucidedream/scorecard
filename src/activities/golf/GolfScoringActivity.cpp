@@ -1168,9 +1168,8 @@ void GolfScoringActivity::drawTotals(const golfui::ScoringLayout& layout) const 
 void GolfScoringActivity::drawHoleCells(const freeink::ui::Rect rect, const uint8_t firstHole) const {
   const GolfRound& round = session.getRound();
   const GolfPlayerScore& playerScore = round.players[round.currentPlayer].score;
-  const int numberHeight = renderer.getLineHeight(SMALL_FONT_ID);
-  const int scoreHeight = renderer.getLineHeight(UI_10_FONT_ID);
-  const int textTop = rect.y + (rect.height - numberHeight - scoreHeight) / 2;
+  const int numberHeight = renderer.getTextHeight(SMALL_FONT_ID);
+  const int numberY = golfui::nineStripNumberTop(rect, numberHeight);
   for (uint8_t offset = 0; offset < golfui::HOLE_STRIP_PAGE_SIZE && firstHole + offset < round.holeCount; ++offset) {
     const uint8_t hole = firstHole + offset;
     const auto cell = golfui::nineStripCell(rect, offset);
@@ -1180,24 +1179,18 @@ void GolfScoringActivity::drawHoleCells(const freeink::ui::Rect rect, const uint
     if (current) renderer.fillRect(left, rect.y, cellWidth, rect.height, true);
     char number[4];
     snprintf(number, sizeof(number), "%u", static_cast<unsigned>(hole + 1));
-    renderer.drawText(SMALL_FONT_ID, left + (cellWidth - renderer.getTextWidth(SMALL_FONT_ID, number)) / 2, textTop,
-                      number, !current, EpdFontFamily::BOLD);
-    const uint16_t holeScore = golfHoleScore(round, playerScore, hole);
-    if (holeScore == 0) {
-      snprintf(number, sizeof(number), ".");
-    } else {
-      snprintf(number, sizeof(number), "%u", static_cast<unsigned>(holeScore));
-    }
-    const int scoreWidth = renderer.getTextWidth(UI_10_FONT_ID, number, EpdFontFamily::BOLD);
-    const bool superscript = holeScore != 0 && playerScore.penaltyCount[hole] > 0;
+    const int numberWidth = renderer.getTextWidth(SMALL_FONT_ID, number, EpdFontFamily::BOLD);
+    const bool superscript = playerScore.penaltyCount[hole] > 0 && golfHoleScore(round, playerScore, hole) != 0;
     const char* mark = superscript && golfObsForHole(playerScore, hole) > 0 ? tr(STR_GOLF_OUT_OF_BOUNDS_SHORT_TAG)
                                                                             : tr(STR_GOLF_HAZARD_TAG);
     const int markWidth = superscript ? renderer.getTextWidth(SMALL_FONT_ID, mark) + 1 : 0;
-    const int scoreX = left + (cellWidth - scoreWidth - markWidth) / 2;
-    renderer.drawText(UI_10_FONT_ID, scoreX, textTop + numberHeight, number, !current, EpdFontFamily::BOLD);
+    const int numberX = left + (cellWidth - numberWidth - markWidth) / 2;
+    renderer.drawText(SMALL_FONT_ID, numberX, numberY, number, !current, EpdFontFamily::BOLD);
     if (superscript) {
-      renderer.drawText(SMALL_FONT_ID, scoreX + scoreWidth + 1, textTop + numberHeight - 5, mark, !current);
+      renderer.drawText(SMALL_FONT_ID, numberX + numberWidth + 1, numberY, mark, !current);
     }
+    const auto scoreCell = golfui::inset(cell, {static_cast<int16_t>(numberHeight), 0, 0, 0});
+    golfui::drawHoleScore(renderer, scoreCell, round, playerScore, hole, !current, golfui::ScoreView::Compact);
   }
 }
 

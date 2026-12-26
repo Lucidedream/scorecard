@@ -82,6 +82,24 @@ TEST_F(GolfExportTest, JsonUsesFirmwareSemanticsAndPreservesEvents) {
   EXPECT_NE(render(GolfExportFormat::Text).find("Gross strokes: 8"), std::string::npos);
 }
 
+TEST_F(GolfExportTest, HtmlMarksOnlyPlayedHoleScoresWithKnownPar) {
+  auto& score = data.round.players[0].score;
+  score.in100[1] = 2;
+  score.in100[2] = 3;
+  score.in100[3] = 4;
+  score.in100[4] = 5;
+  const auto html = render(GolfExportFormat::Html);
+  EXPECT_NE(html.find("<dd><span class=under><span class=under>2</span></span></dd>"), std::string::npos);
+  EXPECT_NE(html.find("<dd><span class=under>3</span></dd>"), std::string::npos);
+  EXPECT_NE(html.find("Gross strokes</dt><dd>4</dd>"), std::string::npos);
+  EXPECT_NE(html.find("<dd><span class=over>5</span></dd>"), std::string::npos);
+  EXPECT_NE(html.find("<span class=over><span class=over><span class=over><span class=over>8</span>"),
+            std::string::npos);
+  EXPECT_EQ(html.find("<span class=under>0"), std::string::npos);
+  for (auto& par : data.round.par) par = 0;
+  EXPECT_EQ(render(GolfExportFormat::Html).find("<span class="), std::string::npos);
+}
+
 TEST_F(GolfExportTest, EverySlotExportsOnlySelectedPlayer) {
   for (uint8_t slot = 0; slot < 4; ++slot) {
     data.playerSlot = slot;
