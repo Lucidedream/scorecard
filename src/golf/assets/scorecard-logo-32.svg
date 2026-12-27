@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <title>Scorecard launcher: the SC green</title>
+  <rect width="32" height="32" fill="#fff"/>
+  <g fill="none" stroke="#000" stroke-linejoin="round" stroke-linecap="round">
+    <path stroke-width="1.7" d="M2.5 18C3 12 9 13 13 8C16 4 18 2 23 3C29 4 31 11 28 16C24 23 20 23 15 26C6 31 1 26 2.5 18Z"/>
+    <path stroke-width="1.4" d="M3 9C2 6 7 2 10 3S11 6 9 7S4 12 3 9ZM4 10L8 3M18 29C18 27 23 26 27 22S31 24 28 26S19 31 18 29ZM22 29L25 24"/>
+    <path stroke-width="2" d="M18 11V6M12 16C9 14 6 16 7 18S13 19 12 22S7 24 6 23M22 14C14 11 13 23 21 19"/>
+  </g>
+  <path d="M17 5L25 8L17 10Z"/>
+</svg>

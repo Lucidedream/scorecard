@@ -8,7 +8,6 @@
 
 #include <cstdio>
 #include <cstring>
-#include <ctime>
 
 #include "GolfCsv.h"
 #include "GolfDirectoryScan.h"
@@ -792,18 +791,9 @@ bool removeCompletedRound(const char* path, const char* phase) {
   for (HalFile entry = directory.openNextFile(); entry; entry = directory.openNextFile()) {
     if (entry.isDirectory()) continue;
     char filename[GOLF_ROUND_FILENAME_BUFFER_SIZE]{};
-    if (entry.getName(filename, sizeof(filename)) == 0 || strncmp(filename, "round-", 6) != 0) continue;
-    uint16_t sequence = 0;
-    bool valid = true;
-    for (uint8_t digit = 0; digit < 4; ++digit) {
-      const char value = filename[6 + digit];
-      if (value < '0' || value > '9') {
-        valid = false;
-        break;
-      }
-      sequence = static_cast<uint16_t>(sequence * 10 + value - '0');
-    }
-    if (valid && filename[10] == '-' && sequence > highest) highest = sequence;
+    if (entry.getName(filename, sizeof(filename)) == 0) continue;
+    const uint16_t sequence = golfArchiveNumber(filename);
+    if (sequence > highest) highest = sequence;
   }
   return highest >= 9999 ? 0 : static_cast<uint16_t>(highest + 1);
 }
@@ -990,9 +980,14 @@ bool rotateEditedBackup(const char* filename, ArchiveScratch& scratch) {
 }  // namespace
 
 bool RoundArchive::recoverIndex(GolfIndexMigrator& scratch) {
+  if (!Storage.exists(ROUNDS_DIRECTORY)) return true;
   bool artifacts = false;
   {
     HalFile directory = Storage.open(ROUNDS_DIRECTORY);
+    if (!directory || !directory.isDirectory()) {
+      LOG_ERR("GOLF", "Cannot open rounds directory for index recovery");
+      return false;
+    }
     char name[GOLF_ROUND_FILENAME_BUFFER_SIZE + 4]{};
     for (HalFile entry = directory.openNextFile(); entry; entry = directory.openNextFile()) {
       if (entry.isDirectory() || !entry.getName(name, sizeof(name)) || golfIsHiddenSidecarFilename(name)) continue;
@@ -1022,9 +1017,13 @@ bool RoundArchive::recoverIndex(GolfIndexMigrator& scratch) {
   if (artifacts) {
     GolfIndexLiveState recovered{};
     if (!recoverIndexState(recovery->indexMigrator, recovered, nullptr)) return false;
-    // Invalidate derived rows before removing the evidence that a rebuild is due.
+    // Invalidate derived rows before enumerating the remaining edit artifacts.
     if (Storage.exists(INDEX_PATH) && !quarantineIndex(INDEX_PATH, nullptr)) return false;
     HalFile directory = Storage.open(ROUNDS_DIRECTORY);
+    if (!directory || !directory.isDirectory()) {
+      LOG_ERR("GOLF", "Cannot open rounds directory for interrupted edits");
+      return false;
+    }
     for (HalFile entry = directory.openNextFile(); entry; entry = directory.openNextFile()) {
       if (entry.isDirectory() || !entry.getName(recovery->rotationPath, sizeof(recovery->rotationPath))) continue;
       const size_t length = strlen(recovery->rotationPath);
@@ -1057,8 +1056,9 @@ bool RoundArchive::recoverIndex(GolfIndexMigrator& scratch) {
   return recoverIndexState(recovery->indexMigrator, live, recovery.get());
 }
 
-RoundArchiveResult RoundArchive::archive(const GolfRound& source, char* committedFilename) {
+RoundArchiveResult RoundArchive::archive(const GolfRound& source, char* committedFilename, uint16_t* committedDate) {
   if (committedFilename != nullptr) committedFilename[0] = '\0';
+  if (committedDate != nullptr) *committedDate = 0;
   if (GOLF_ROUND_STORE.isEditing()) {
     LOG_ERR("GOLF", "Refused to archive an edit session");
     return RoundArchiveResult::FailedBeforeCommit;
@@ -1083,8 +1083,7 @@ RoundArchiveResult RoundArchive::archive(const GolfRound& source, char* committe
   }
 
   scratch->round = source;
-  scratch->round.dateYmd = 0;
-  golfDateFromLocalTimestamp(static_cast<int64_t>(time(nullptr)), scratch->round.dateYmd);
+  scratch->round.dateYmd = golfToday();
   scratch->validation = validateGolfRound(scratch->round);
   if (!scratch->validation.valid || !archiveStringsValid(scratch->round)) {
     LOG_ERR("GOLF", "Refused to archive invalid round");
@@ -1140,6 +1139,7 @@ RoundArchiveResult RoundArchive::archive(const GolfRound& source, char* committe
   if (committedFilename != nullptr) {
     snprintf(committedFilename, GOLF_ROUND_FILENAME_BUFFER_SIZE, "%s", scratch->filename);
   }
+  if (committedDate != nullptr) *committedDate = scratch->round.dateYmd;
   // The group JSON and all index rows are now authoritative. markArchivedAs()
   // sets the RAM marker before trying persistence, making scorer mutations
   // illegal even when state cleanup cannot finish in this attempt.

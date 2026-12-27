@@ -15,8 +15,17 @@
 #include "golf/GolfPenalty.h"
 #include "golf/GolfRoundStore.h"
 #include "golf/GolfStats.h"
+#if FREEINK_DEVICE_X4PRO
+#include "golf/GolfMajors.h"
+#endif
 
 namespace fui = freeink::ui;
+
+#if FREEINK_DEVICE_X4PRO
+void GolfCardActivity::setImprint(const char* filename, const uint8_t slot) {
+  imprint = golfart::makeImprint(filename, round.dateYmd, slot, golfCompletedRound(round, slot));
+}
+#endif
 
 void GolfCardActivity::onEnter() {
   Activity::onEnter();
@@ -107,8 +116,19 @@ void GolfCardActivity::buildScreen(UiScreen& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto chrome = golfui::chromeLayout(renderer, mappedInput, screen.frame().safeRect(), metrics.topPadding);
   screen.setContentMargin(chrome.contentMargins);
+  const bool portrait = screen.body().width < screen.body().height;
+#if FREEINK_DEVICE_X4PRO
+  if (archived) {
+    const auto gap = screen.theme().spaceMd;
+    const int line = screen.target().lineHeight(screen.theme().smallText.font);
+    const int rows =
+        portrait ? golfui::portraitCardRowCount(round.holeCount) : 1 + hasYards + golfHasPar(round) + playerCount;
+    const int tabs = round.holeCount == 18 ? (portrait ? 44 + gap : metrics.tabBarHeight + metrics.verticalSpacing) : 0;
+    golfart::drawImprint(screen, imprint, rows * line + tabs + 2 * gap);
+  }
+#endif
   const auto body = screen.body();
-  if (body.width < body.height) {
+  if (portrait) {
     const auto gap = screen.theme().spaceMd;
     screen.spacer(gap);
     if (round.holeCount == 18) {

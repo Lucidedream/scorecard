@@ -17,6 +17,48 @@ These layers are verified by reading only. No test suite can reach them:
 | All `HalStorage` paths | Needs a real card | Nothing persists at all |
 | Panel legibility and refresh | Needs eyes and sunlight | Unusable on a cart |
 
+## Clubhouse Home and major prints — X4 Pro
+
+Start on **CrossPoint Reader Home**, not the Golf dashboard. Check portrait,
+inverted portrait and both landscapes. The print and Scorecard bar are one
+focused target. Tap each, including near its edges. Both open the dashboard,
+which shows the crest and countdown without the full scene. Tapping the status
+bar still opens the control center. The gutters must not launch an action.
+
+With a live round, check the current hole, gross and to-par against scoring.
+Tap **Resume round** and verify the same player and hole. Verify that an edit,
+an archive awaiting cleanup and invalid state do not show the live shortcut;
+open Scorecard to check the existing edit and recovery paths. Check no round,
+no par, no books and a missing first book. Back still opens the newest
+available book. No cover or Continue Reading row should appear.
+
+Check both keys, Confirm, vertical swipes and taps through all tools, with
+neither extra slot, OPDS alone and Plugins enabled. Verify focus after returning
+from each tool and that no release triggers a second action. Repeat entry and exit
+and check free heap and largest blocks. Spot-check the unchanged X4 Golf list
+and stock Home.
+
+In **Settings → Display → Golf artwork**, select **Rotate**. Visit reader
+Home four times without rebooting. Expect four different prints and no
+countdown. Try each fixed major, reboot and verify the selection persists.
+Select **Automatic** and compare the dates and countdown with Clubhouse in the
+same time zone. In tournament week, look for laurels and a photograph; during
+the rounds expect a round label instead of a day count. With an unset clock
+expect no date. Across local midnight, allow up to 30 seconds for an update.
+Check portrait, inverted and both landscapes with and without an open round.
+The scene may collapse to the emblem or disappear if space is tight.
+Move focus and tap each tile and Resume: artwork must not change on redraw,
+overlap a control or add a display refresh. The button-only
+X4 still shows its SD quote. Check [sleep poster rotation](assets/README.md)
+separately; the two rotations need not match.
+
+Copy [quotes.txt](examples/quotes.txt) to `/golf/quotes.txt`. Open Scorecard
+and check the quote and author above the major countdown, including with
+Resume visible. Change tile focus: the quote must stay put until re-entry.
+Try portrait, inverted and both landscapes, a one-line quote without an author,
+and a long quote. No text should overlap controls or dates. With the file
+missing or empty, the countdown still appears in Automatic with a valid clock.
+
 ## Tier 1 — data integrity. Do these first, indoors.
 
 1. **Course loads.** Copy `docs/golf/examples/pebble-beach.json` to
@@ -75,12 +117,26 @@ These layers are verified by reading only. No test suite can reach them:
    carrying slot/name snapshots and the same group filename. Open the JSON and verify
    exactly four ordered player objects, shared par/SI, and no handicap/net field.
 8. **History flow, archived menu, and player/round deletion.** With one player present, opening
-   History must jump straight to **Trends / Stats / Rounds**, and Back must return to Golf
+   History must jump straight to **Trends / Stats / Rounds** (also **Majors** on X4 Pro), and Back must return to Golf
    Home without bouncing into a 1-row picker. With two or more players present, the player
    selector lists only present players: **Remove player** removes only that player's index row
    (preserving the other players' rows and JSON) and updates the selector once that player has
    no rounds left; **Delete round** on the last remaining player deletes the final index row
    and JSON file. Check the redesigned UI screens across portrait and landscape:
+   - **Majors (X4 Pro):** On a test SD card with dated rounds, open the fourth
+     tile for a player with a complete 9 and an incomplete 18 during different
+     major weeks. Only the 9 earns a filled seal. Complete the 18 in Edit and
+     reopen Majors. Check the new date and score, switch players and check that
+     the other slot's progress is unchanged. Four majors in different years
+     should show Personal Grand Slam, even after 50 later ordinary rounds.
+     Remove the only qualifying round for one major and expect three seals.
+     Check Back and re-entry, including missing details and an unsynced clock.
+     With a large archive and one-minute sleep timeout, cancel while the scan
+     is running and reopen it. The device should remain awake until it finishes.
+   - **Card editions (X4 Pro):** Compare the summary and archived card date
+     and number with the JSON and filename. Check all orientations with four
+     players: no cut-off rows, unchanged tab and Send/Recap actions. An earned
+     seal names the selected slot. The live card should have no imprint.
    - **Archived round menu (X4 Pro):** six tiles (**View card**, **Hole by hole**,
      **Statistics**, **Recap**, **Side games**, **Send to phone**; 2 columns in portrait, 3 in
      landscape, all labels visible) + bottom icon buttons (**Edit round**, **Delete round** or

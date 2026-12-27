@@ -8,6 +8,7 @@ add_executable(golf_archive_tests test_golf_archive.cpp HostPersistence.cpp
   ${REPO_ROOT}/src/golf/GolfValidate.cpp
   ${REPO_ROOT}/src/golf/GolfCsv.cpp
   ${REPO_ROOT}/src/golf/GolfHistory.cpp
+  ${REPO_ROOT}/src/golf/GolfMajorsScan.cpp
   ${REPO_ROOT}/src/golf/GolfCareerScan.cpp
   ${REPO_ROOT}/src/golf/GolfCareerStats.cpp
   ${REPO_ROOT}/src/golf/GolfTrends.cpp
@@ -20,5 +21,5 @@ add_executable(golf_archive_tests test_golf_archive.cpp HostPersistence.cpp
 )
 target_link_libraries(golf_archive_tests PRIVATE GTest::gtest_main ArduinoJson crosspoint_test_common)
 target_include_directories(golf_archive_tests PRIVATE stubs ${REPO_ROOT}/src/golf ${REPO_ROOT}/lib/Serialization ${REPO_ROOT}/lib/Memory)
-target_compile_definitions(golf_archive_tests PRIVATE CROSSPOINT_GOLF=1)
+target_compile_definitions(golf_archive_tests PRIVATE CROSSPOINT_GOLF=1 FREEINK_DEVICE_X4PRO=1)
 gtest_discover_tests(golf_archive_tests)

@@ -471,6 +471,33 @@ constexpr fui::Rect evenRow(const fui::Rect rect, const uint8_t count, const uin
   return fui::Rect{rect.x, static_cast<int16_t>(top), rect.width, static_cast<int16_t>(bottom - top)};
 }
 
+struct MajorRowLayout {
+  fui::Rect seal{};
+  fui::Rect title{};
+  fui::Rect course{};
+  fui::Rect detail{};
+};
+
+constexpr MajorRowLayout majorRow(const fui::Rect row, const int16_t gap, const int titleLine, const int smallLine,
+                                  const bool earned) {
+  MajorRowLayout result{};
+  const auto side = clampValue(minValue(row.height, row.width) - 2 * gap, 0, 64);
+  result.seal = {static_cast<int16_t>(row.x + gap), static_cast<int16_t>(row.y + (row.height - side) / 2), side, side};
+  const auto body = inset(row, {0, gap, 0, static_cast<int16_t>(side + 3 * gap)});
+  const int title = titleLine + smallLine <= row.height ? titleLine : smallLine;
+  const bool course = earned && row.height >= title + 2 * smallLine + gap;
+  const int height = title + (course ? 2 : 1) * smallLine;
+  if (height > body.height) return result;
+  const auto top = static_cast<int16_t>(body.y + (body.height - height) / 2);
+  result.title = {body.x, top, body.width, static_cast<int16_t>(title)};
+  result.detail = {body.x, result.title.bottom(), body.width, static_cast<int16_t>(smallLine)};
+  if (course) {
+    result.course = result.detail;
+    result.detail.y = result.course.bottom();
+  }
+  return result;
+}
+
 // The last two actions change round state and stay separate from the tool tiles.
 constexpr fui::Rect roundMenuCell(fui::Rect body, const uint8_t count, const uint8_t index, const int16_t gap) {
   if (count < 5 || count > 8 || index >= count) return {};

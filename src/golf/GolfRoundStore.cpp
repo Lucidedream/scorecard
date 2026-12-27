@@ -123,6 +123,25 @@ bool GolfRoundStore::loadFromFile() {
   return PersistableStore<GolfRoundStore>::loadFromFile();
 }
 
+#if FREEINK_DEVICE_X4PRO
+std::unique_ptr<GolfRound> GolfRoundStore::previewLiveRound() const {
+  // Reader Home may be followed by File Transfer. Never retain the preview or its commit marker in the store.
+  std::lock_guard<std::mutex> lock(storeMutex);
+  if (isEditing() || isArchived()) return nullptr;
+  JsonDocument doc;
+  if (!readDocFromFile(getFilePath(), doc) || !doc["archivedAs"].isNull() || !doc["editOf"].isNull()) return nullptr;
+  auto preview = makeUniqueNoThrow<GolfRound>();
+  if (!preview) {
+    LOG_ERR("GOLF", "OOM: Home preview (%u bytes)", static_cast<unsigned>(sizeof(GolfRound)));
+    return nullptr;
+  }
+  GolfValidationResult validation{};
+  if (golfDecodeRoundJson(doc.as<JsonVariantConst>(), true, *preview, validation) != GolfRoundDecodeStatus::Ok)
+    return nullptr;
+  return preview;
+}
+#endif
+
 bool GolfRoundStore::clear() {
   std::lock_guard<std::mutex> lock(storeMutex);
   if (Storage.exists(activeFilePath()) && !Storage.remove(activeFilePath())) {

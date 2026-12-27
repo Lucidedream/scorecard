@@ -155,6 +155,9 @@ void GolfRoundSummaryActivity::buildScreen(UiScreen& screen) {
                          exportFailed ? tr(STR_GOLF_EXPORT_ERROR) : tr(STR_GOLF_CSV_DETAIL_UNAVAILABLE), noteStyle);
   }
 
+#if FREEINK_DEVICE_X4PRO
+  golfart::drawImprint(screen, imprint, rows * screen.target().lineHeight(screen.theme().bodyText.font));
+#endif
   const fui::Rect body = screen.body();
   const int16_t pad = golfui::minValue(20, static_cast<int16_t>(body.width / 8));
   auto labelStyle = screen.theme().bodyText;

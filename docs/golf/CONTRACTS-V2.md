@@ -1704,11 +1704,59 @@ be permanent) before step 3.
 To reclaim space, `/golf-backup` can be deleted wholesale at any time; the next completed
 round recreates it.
 
-## 28. An ambient quote occupies the main menu's empty band (v6.3)
+## 28. Clubhouse Home, seasonal artwork and quotes
 
-The open band below the selected tile's detail box is reserved for a golf quote. It has no
-border or fill because it is ambient text, not another card or control. If the remaining
-band cannot hold the quote block without crowding the footer, it stays empty.
+In the **X4 Pro Golf** build, CrossPoint Reader Home opens with Scorecard
+selected. The whole seasonal print and its Scorecard bar are one target.
+They open the Golf dashboard, including its existing edit and recovery paths.
+When a saved live round loads successfully, a separate **Resume round** bar
+shows its current hole and the active player's gross score, with the score
+relative to par when known. It rechecks the round before resuming.
+An archived round, pending edit or unreadable file is never a live shortcut.
+
+Browse Files and Library sit above File Transfer and Settings. The optional
+Plugins or OPDS action occupies a full row between them. In landscape the
+grid moves beside Scorecard. Hardware buttons and vertical swipes follow the
+same order as the visible targets. Returning from a reader tool restores
+that tool's focus. Back still opens the last available book, without showing a
+cover or Continue Reading row. If the Clubhouse host cannot be allocated the
+existing Golf list is used. Button-only X4 and non-Golf builds keep their Home.
+
+**Settings → Display → Golf artwork**
+uses the standard settings store (`golfMajorTheme`): 0 Automatic (default),
+1 The Masters, 2 PGA Championship, 3 U.S. Open, 4 The Open, 5 Rotate.
+Rotate cycles the four original illustrations on fresh entries from a random
+starting position on reader Home, without a caption. Opening the Golf dashboard
+does not advance it again. A fixed selection follows only that major.
+
+Automatic follows the nearest day of the Thursday–Sunday championship, with
+ties going to the next event. The offline schedule projects final Sundays on
+or after April 8, May 17, June 15 and July 17, except The Open on August 6,
+2028. Keep these anchors aligned with `ios/ScorecardCore/Sources/ScorecardCore/Engine/GolfMajor.swift`.
+After Sunday, the caption counts down to the selected major's next edition
+even if the nearest major has not yet changed. Starting seven days before
+opening Thursday, a tournament photograph and laurel crest replace the print.
+During play, a round label replaces the countdown.
+
+Both Home screens read the same local date as round setup. Before 2021 or without a
+valid date, Automatic rotates and fixed choices show their original artwork,
+both without dates. While Home is open it checks the day every 30 seconds
+except in Rotate, requesting a repaint only when the date changes.
+Reader Home uses the native 400 × 224 image. The Golf dashboard keeps the
+48-pixel crest and countdown below the detail box instead of repeating the
+scene. The two caption lines take priority when space is short. The dashboard
+crest has no touch action and takes no space from controls.
+The optional [sleep prints](assets/README.md) use the existing SD wallpaper
+mechanism and are independent of this rotation.
+
+### Quotes on the Golf dashboard
+
+On X4 Pro, a quote and its optional author appear above the major countdown.
+In landscape they share a column beside the detail box. The countdown takes
+priority over a quote that cannot fit, and the crest may be omitted when
+space is tight. Rotate and an unset clock still allow quotes without dates.
+The button-only build keeps its quote below the detail box. Quotes have no
+border, fill or touch action.
 
 Quotes live at `/golf/quotes.txt` as plain UTF-8 records separated by blank lines. A
 record's last line is the author and every preceding line is quote text joined with single
@@ -1718,13 +1766,12 @@ is deliberately kin to the Tips format in §25.1.
 
 `GolfHomeActivity::onEnter()` streams the file once and chooses one record with a one-item
 reservoir sample, so every menu entry makes a fresh pick without loading the file or an
-index into RAM. A missing, unreadable, or empty file is a normal state: it leaves the band
-empty and never presents an error to the owner.
+index into RAM. A missing, unreadable, or empty file simply omits the quote;
+it does not hide the major countdown.
 
 The parser uses fixed buffers only. Quote text is capped at 239 bytes plus its NUL and the
 author at 63 bytes plus its NUL; longer input is truncated safely. The quote is decorative,
-does not change while the menu remains open, and is never shown anywhere except the main
-menu.
+does not change while the menu remains open, and appears only on the Golf dashboard.
 
 ## 29. History absorbs Trends behind a player-scoped chooser (v6.4)
 
@@ -2269,8 +2316,8 @@ layout** (`GolfHomeActivity` — CONTRACTS-V2 §25.3 / §28): a horizontal strip
 icon-over-label tiles, a bordered detail box under it naming the focused tile with a
 one-line description, and **no quote band** (that is the main menu's alone).
 
-Three tiles: **Trends** / **Stats** / **Rounds**, opening the same three unchanged
-activities. Icons: `trending-up` for Trends, `chart-column` for Stats, `list` for Rounds
+The standard tiles are **Trends** / **Stats** / **Rounds**. X4 Pro adds a fourth
+**Majors** tile (§51). Icons: `trending-up` for Trends, `chart-column` for Stats, `list` for Rounds
 (`chart-column` and `list` added to `golfTileIcons.manifest`; the header regenerates at
 16/24/32 with the other six icons byte-identical). Header stays the player label. The
 detail line per tile: Trends — "Averages and the shot mix"; Stats — "Completed 18-hole
@@ -3845,3 +3892,34 @@ It uses a bottom button on touch boards and Confirm on button boards.
 Career Stats and the recap share `golfScanCareer()`. One pass through the index keeps
 the newest 50 filenames for the selected player. The scan reads those archives newest
 first and skips the current filename when comparing personal bests.
+
+## 51. Personal Majors and card editions (X4 Pro)
+
+**History → player → Majors** shows the four championship seals for that stable
+player slot. A complete 9- or 18-hole round archived from Monday through Sunday
+of a championship earns that stamp. All holes need an entered score for that
+player; penalties alone do not count. The rule is independent of Home artwork,
+including the longer photo window. Undated and future rounds do not qualify.
+With no valid clock the screen asks for a clock sync rather than reporting zero.
+
+A filled seal indicates an earned stamp. Each row shows the newest qualifying
+date, holes and gross, plus course where space allows. On a date tie the last
+qualifying index row wins. Four distinct seals across any years earn a
+**Personal Grand Slam**. Back returns to the same History chooser.
+
+Only opening Majors runs the collection scan. History owns index recovery;
+Majors validates and reads the live index one 128-byte block per loop and
+checks candidate dates, slot and completion against the archived JSON.
+Back cancels the scan and releases the open file. One temporary allocation
+holds the reusable scan buffers, and only four
+score summaries survive the scan. Read failures on individual candidates
+show an incomplete-data notice; an index read failure publishes no collection.
+The next visit reflects edits and deletions. The newest-50 window for Trends
+and Stats is unchanged.
+
+Finished summaries and archived **View card** show the date and the existing
+`round-NNNN-` archive sequence as an edition number when space permits.
+It identifies the local archive, not a global or permanent serial. An outlined
+emblem is decorative. A filled seal and player number identify an earned stamp
+for the summary or History-selected player. Live cards and CSV-only fallback
+summaries have no imprint. No new file, QR field or index column is needed.

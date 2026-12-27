@@ -132,6 +132,9 @@ void GolfHistoryRoundMenuActivity::activateIndex(const int index) {
         LOG_ERR("GOLF", "OOM: archived card activity");
         return;
       }
+#if FREEINK_DEVICE_X4PRO
+      card->setImprint(archiveFilename, playerSlot);
+#endif
       startActivityForResult(std::move(card), nullptr);
       return;
     }

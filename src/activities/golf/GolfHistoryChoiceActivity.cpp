@@ -22,6 +22,10 @@
 #include "golf/GolfIndexMigrate.h"
 #include "golf/RoundArchive.h"
 
+#if FREEINK_DEVICE_X4PRO
+#include "GolfMajorsActivity.h"
+#endif
+
 namespace fui = freeink::ui;
 
 namespace {
@@ -43,7 +47,10 @@ GolfHistoryChoiceActivity::GolfHistoryChoiceActivity(GfxRenderer& renderer, Mapp
   snprintf(this->playerName, sizeof(this->playerName), "%s", playerName != nullptr ? playerName : "");
 }
 
-uint32_t GolfHistoryChoiceActivity::readRoundCount() const {
+uint32_t GolfHistoryChoiceActivity::readRoundCount() {
+#if FREEINK_DEVICE_X4PRO
+  indexReady = false;
+#endif
   auto scratch = makeUniqueNoThrow<RoundCountScratch>();
   if (!scratch) {
     LOG_ERR("GOLF", "OOM: history choice round-count scratch (%u bytes)",
@@ -63,6 +70,9 @@ uint32_t GolfHistoryChoiceActivity::readRoundCount() const {
     scratch->reader.feed(scratch->chunk, static_cast<size_t>(bytesRead));
   }
   scratch->reader.finish();
+#if FREEINK_DEVICE_X4PRO
+  indexReady = true;
+#endif
   return playerSlot < GolfRound::MAX_PLAYERS ? scratch->reader.roundCount(playerSlot) : 0;
 }
 
@@ -85,6 +95,10 @@ const char* GolfHistoryChoiceActivity::tileLabel(const uint8_t index) const {
       return tr(STR_GOLF_TRENDS);
     case 1:
       return tr(STR_GOLF_STATS);
+#if FREEINK_DEVICE_X4PRO
+    case 3:
+      return tr(STR_GOLF_MAJORS);
+#endif
     case 2:
     default:
       return tr(STR_GOLF_ROUNDS);
@@ -97,6 +111,10 @@ const char* GolfHistoryChoiceActivity::tileDetail(const uint8_t index) const {
       return tr(STR_GOLF_CHOOSE_TRENDS_DETAIL);
     case 1:
       return tr(STR_GOLF_CHOOSE_STATS_DETAIL);
+#if FREEINK_DEVICE_X4PRO
+    case 3:
+      return tr(STR_GOLF_MAJORS_DETAIL);
+#endif
     case 2:
     default:
       return roundsDetail;
@@ -109,6 +127,10 @@ fui::BitmapRef GolfHistoryChoiceActivity::tileIcon(const uint8_t index) const {
       return fui::bitmapFromIcon(icon_trending_up_32);
     case 1:
       return fui::bitmapFromIcon(icon_chart_column_32);
+#if FREEINK_DEVICE_X4PRO
+    case 3:
+      return fui::bitmapFromIcon(icon_flag_32);
+#endif
     case 2:
     default:
       return fui::bitmapFromIcon(icon_list_32);
@@ -117,6 +139,18 @@ fui::BitmapRef GolfHistoryChoiceActivity::tileIcon(const uint8_t index) const {
 
 void GolfHistoryChoiceActivity::activateIndex(const int index) {
   app.clearTapFlash();
+#if FREEINK_DEVICE_X4PRO
+  if (index == 3) {
+    auto majors = makeUniqueNoThrow<GolfMajorsActivity>(renderer, mappedInput,
+                                                        indexReady ? playerSlot : GolfRound::NO_PLAYER, playerLabel);
+    if (!majors) {
+      LOG_ERR("GOLF", "OOM: Majors activity");
+      return;
+    }
+    startActivityForResult(std::move(majors), nullptr);
+    return;
+  }
+#endif
   if (index == 0) {
     auto trends = makeUniqueNoThrow<GolfTrendsActivity>(renderer, mappedInput, playerSlot, playerName);
     if (!trends) {
