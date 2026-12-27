@@ -14,6 +14,9 @@
 h1{font-size:28px;line-height:1.2;margin:8px 0}h2{font-size:21px;margin:0}p{margin:8px 0}.muted{color:var(--muted)}header{margin-bottom:24px}section{background:var(--card);padding:18px 14px;border:1px solid var(--line);border-radius:12px;margin:18px 0;overflow-wrap:anywhere}
 #phone-date label{display:flex;align-items:center;gap:12px;flex-wrap:wrap}input[type=date]{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:6px}nav{display:grid;gap:10px}nav a{display:block;text-align:center;padding:12px;border:1px solid var(--line);border-radius:8px;color:var(--ink);text-decoration:none}button{font:inherit;background:var(--accent);color:#fff;border:0;border-radius:8px;min-height:48px;padding:10px 24px;width:100%;margin-top:12px;cursor:pointer}.score{font-size:32px;font-weight:650;letter-spacing:-1px}.metrics{display:flex;flex-wrap:wrap;gap:8px 24px;margin:10px 0 18px}.metrics p{margin:0}.field{display:flex;gap:16px;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)}dt{flex:1}dd{flex:1;margin:0;text-align:right}details{margin-top:18px}summary{cursor:pointer;padding:12px 0}h3{font-size:18px}.table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px;white-space:nowrap}th,td{text-align:right;padding:8px 6px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}th:first-child,td:first-child{text-align:left}caption{white-space:normal;text-align:left;color:var(--muted);font-size:14px;padding:8px 0}.notes{font-size:14px}.error{margin-top:32px}
 @media(prefers-color-scheme:dark){:root{--bg:#101b16;--card:#17271f;--ink:#e9f0eb;--muted:#b0c4b7;--line:#344d3e;--accent:#296446}}@media print{button{display:none}section{break-inside:avoid}}
+.under,.over{display:inline-grid;place-items:center;min-width:2em;aspect-ratio:1;border:1px solid;padding:2px;font-weight:bold}
+.under{border-radius:50%}
+.strokes{text-align:center}
 </style>
 </head>
 <body>
@@ -231,6 +234,15 @@ if(typeof document!=='undefined') {
   const downloadUrls=[];
   const report=document.getElementById('report'),share=document.getElementById('share'),status=document.getElementById('share-status');
   const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
+  function markScore(cell,h,par) {
+    if(!ScorecardReport.entered(h)||!par)return;
+    const delta=ScorecardReport.gross(h)-par;
+    for(let i=0;i<Math.min(4,Math.abs(delta));i++){
+      const outline=node('span',undefined,delta<0?'under':'over');
+      outline.append(cell.firstChild);
+      cell.append(outline);
+    }
+  }
   const metric=(label,n,d)=>`${label}: ${n}/${d}${d?' ('+Math.round(n*100/d)+'%)':''}`;
   function render() {
     share.hidden=true;status.textContent='';round=null;
@@ -255,7 +267,15 @@ if(typeof document!=='undefined') {
     for(const player of round.players) {
       const s=ScorecardReport.stats(round,player),section=node('section');
       section.append(node('h2',player.name),node('p',player.tee,'muted'),node('p',`${s.score} ${ScorecardReport.hasPar(round)?'('+ScorecardReport.toPar(s.toPar)+')':''}`,'score'));
-      const appendFields=(parent,fields)=>{const list=node('dl');for(const [label,value] of fields){const row=node('div',undefined,'field');row.append(node('dt',label),node('dd',String(value)));list.append(row);}parent.append(list);};
+      const appendFields=(parent,fields,hole)=>{
+        const list=node('dl');
+        for(const [label,value] of fields){
+          const row=node('div',undefined,'field'),cell=node('dd',String(value));
+          if(hole!==undefined&&label===ScorecardReport.L.Score)markScore(cell,player.holes[hole],round.par[hole]);
+          row.append(node('dt',label),cell);list.append(row);
+        }
+        parent.append(list);
+      };
       appendFields(section,ScorecardReport.metadataFields(round,player));
       section.append(node('p',ScorecardReport.L.Dictionary,'notes muted'));
       appendFields(section,ScorecardReport.summaryFields(round,player));
@@ -267,12 +287,15 @@ if(typeof document!=='undefined') {
         const row=node('tr'),par=round.par[i],played=ScorecardReport.entered(h),nine=round.nines[Math.floor(i/9)];
         const marks=[round.penaltiesRecorded&&h.hazards?`H ×${h.hazards}`:'',round.penaltiesRecorded&&h.obs?`OB ×${h.obs}`:'',h.bunker?'B':''].filter(Boolean).join(' · ')||'—';
         const hole=node('th',String(nine===255?i+1:nine*9+i%9+1));hole.scope='row';row.append(hole);
-        for(const value of [par||'—',round.hasSi&&round.si[i]?round.si[i]:'—',player.yards[i]||'—',played?h.in100:'—',played?h.out100:'—',played?h.putts:'—',played?ScorecardReport.gross(h):'—',played&&round.fairwaysRecorded&&(par===4||par===5)&&h.fairway?(h.fairway===1?'✓':'✕'):'—',played&&par>=3&&par<=5?(ScorecardReport.gir(par,h)?'✓':'✕'):'—',marks])row.append(node('td',String(value)));
+        for(const value of [par||'—',round.hasSi&&round.si[i]?round.si[i]:'—',player.yards[i]||'—',played?h.in100:'—',played?h.out100:'—',played?h.putts:'—'])row.append(node('td',String(value)));
+        const strokes=node('td',played?String(ScorecardReport.gross(h)):'—','strokes');
+        markScore(strokes,h,par);row.append(strokes);
+        for(const value of [played&&round.fairwaysRecorded&&(par===4||par===5)&&h.fairway?(h.fairway===1?'✓':'✕'):'—',played&&par>=3&&par<=5?(ScorecardReport.gir(par,h)?'✓':'✕'):'—',marks])row.append(node('td',String(value)));
         body.append(row);
       });table.append(body);wrap.append(table);section.append(wrap);
       // Every field from the device HTML remains accessible without horizontal scrolling.
       const detail=node('details');detail.append(node('summary','Hole-by-hole detail'));
-      player.holes.forEach((h,i)=>{detail.append(node('h3',ScorecardReport.L.Hole+' '+(i+1)));appendFields(detail,ScorecardReport.holeFields(round,player,i));if(h.bunker)detail.append(node('p','Greenside bunker: Yes'));});
+      player.holes.forEach((h,i)=>{detail.append(node('h3',ScorecardReport.L.Hole+' '+(i+1)));appendFields(detail,ScorecardReport.holeFields(round,player,i),i);if(h.bunker)detail.append(node('p','Greenside bunker: Yes'));});
       section.append(detail);report.append(section);
     }
     const downloads=document.getElementById('downloads');
