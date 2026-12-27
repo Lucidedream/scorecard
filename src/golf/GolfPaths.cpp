@@ -138,6 +138,22 @@ bool golfDateFromLocalTimestamp(const int64_t timestamp, uint16_t& dateYmd) {
   return true;
 }
 
+uint16_t golfToday() {
+  uint16_t date = 0;
+  golfDateFromLocalTimestamp(time(nullptr), date);
+  return date;
+}
+
+uint16_t golfArchiveNumber(const char* filename) {
+  if (!filename || strncmp(filename, "round-", 6) != 0) return 0;
+  uint16_t sequence = 0;
+  for (int i = 6; i < 10; ++i) {
+    if (filename[i] < '0' || filename[i] > '9') return 0;
+    sequence = static_cast<uint16_t>(sequence * 10 + filename[i] - '0');
+  }
+  return filename[10] == '-' ? sequence : 0;
+}
+
 bool golfRoundFilename(uint16_t roundSequence, const char* courseName, uint16_t collisionSuffix, char* output,
                        size_t outputSize) {
   if (output == nullptr || outputSize == 0 || roundSequence == 0 || roundSequence > 9999 || collisionSuffix == 1) {

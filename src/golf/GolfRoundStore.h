@@ -2,6 +2,8 @@
 
 #include <PersistableStore.h>
 
+#include <memory>
+
 #include "GolfArchiveMarker.h"
 #include "GolfEditSession.h"
 #include "GolfRound.h"
@@ -36,6 +38,9 @@ class GolfRoundStore : public PersistableStore<GolfRoundStore> {
 
   bool saveToFile() const;
   bool loadFromFile();
+#if FREEINK_DEVICE_X4PRO
+  std::unique_ptr<GolfRound> previewLiveRound() const;
+#endif
   bool clear();
 
   void toJson(JsonDocument& doc) const;

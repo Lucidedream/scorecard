@@ -259,6 +259,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t sleepScreenCoverMode = FIT;
   // Sleep screen cover filter
   uint8_t sleepScreenCoverFilter = NO_FILTER;
+#if defined(CROSSPOINT_GOLF) && FREEINK_DEVICE_X4PRO
+  uint8_t golfMajorTheme = 0;  // Automatic, four fixed majors, rotation.
+#endif
   // Status bar settings
   uint8_t statusBarChapterPageCount = 1;
   uint8_t statusBarBookProgressPercentage = 1;

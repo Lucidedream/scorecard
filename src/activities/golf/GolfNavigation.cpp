@@ -27,6 +27,9 @@
 #include "golf/GolfRoundStore.h"
 #include "golf/GolfStats.h"
 #include "golf/RoundArchive.h"
+#if FREEINK_DEVICE_X4PRO
+#include "golf/GolfMajors.h"
+#endif
 
 namespace {
 GolfSetupReturn setupReturn;
@@ -257,7 +260,12 @@ bool finishGolfRound(ActivityManager& manager, GfxRenderer& renderer, MappedInpu
   GolfHistoryEntry summaryEntry{};
   char committedFilename[GOLF_ROUND_FILENAME_BUFFER_SIZE]{};
   const bool hasSummary = makeSummaryEntry(round, summaryEntry);
+#if FREEINK_DEVICE_X4PRO
+  const bool completed = hasSummary && golfCompletedRound(round, summaryEntry.playerSlot);
+  const RoundArchiveResult result = RoundArchive::archive(round, committedFilename, &summaryEntry.dateYmd);
+#else
   const RoundArchiveResult result = RoundArchive::archive(round, committedFilename);
+#endif
   if (result == RoundArchiveResult::FailedBeforeCommit) return false;
 
   // The round file and index group are durable. Never leave the user on a
@@ -271,6 +279,9 @@ bool finishGolfRound(ActivityManager& manager, GfxRenderer& renderer, MappedInpu
     auto summary =
         makeUniqueNoThrow<GolfRoundSummaryActivity>(renderer, mappedInput, summaryEntry, true, committedFilename);
     if (summary) {
+#if FREEINK_DEVICE_X4PRO
+      summary->setImprint(completed);
+#endif
       manager.replaceActivity(std::move(summary));
       return true;
     }

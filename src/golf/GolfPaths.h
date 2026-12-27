@@ -15,6 +15,8 @@ bool golfParseDate(const char* date, uint16_t& dateYmd);
 bool golfDateFromTimestamp(int64_t timestamp, int16_t utcOffsetMinutes, uint16_t& dateYmd);
 // Uses the process timezone (including DST) configured by the clock settings.
 bool golfDateFromLocalTimestamp(int64_t timestamp, uint16_t& dateYmd);
+uint16_t golfToday();
+uint16_t golfArchiveNumber(const char* filename);
 bool golfRoundFilename(uint16_t roundSequence, const char* courseName, uint16_t collisionSuffix, char* output,
                        size_t outputSize);
 

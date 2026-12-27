@@ -2,7 +2,9 @@
 
 #include <array>
 
+#include "GolfClubhouseLayout.h"
 #include "GolfListNav.h"
+#include "GolfMajorPrint.h"
 #include "GolfPlayerSetupPolicy.h"
 #include "GolfUiLayout.h"
 
@@ -22,6 +24,181 @@ bool inside(const fui::Rect outer, const fui::Rect inner) {
 bool overlaps(const fui::Rect a, const fui::Rect b) {
   if (a.width <= 0 || a.height <= 0 || b.width <= 0 || b.height <= 0) return false;
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+TEST(GolfHomePrint, FitsTheRemainingBandWithoutRescalingOrOverlappingControls) {
+  constexpr int spacing = 12;
+  for (const auto band : {fui::Rect{20, 250, 438, 356}, fui::Rect{20, 258, 750, 145}, fui::Rect{16, 180, 320, 300},
+                          fui::Rect{10, 300, 440, 70}}) {
+    for (uint8_t i = 0; i < std::size(golfart::PRINTS); ++i) {
+      const auto bitmap = golfart::forBand(i, band, spacing);
+      if (band.height == 70) {
+        EXPECT_FALSE(bitmap);
+        continue;
+      }
+      ASSERT_TRUE(bitmap);
+      const bool full = band.height == 356;
+      EXPECT_EQ(bitmap.height, full ? golfart::HEIGHT : golfart::CREST_HEIGHT);
+      int crestInk = 0;
+      int sceneInk = 0;
+      const int top = band.y + (band.height - bitmap.height) / 2;
+      fui::forEachBitmapPixel(band, bitmap, fui::BitmapMode::Center, [&](int x, int y) {
+        EXPECT_TRUE(band.contains(x, y));
+        EXPECT_GE(y, band.y + spacing);
+        EXPECT_LT(y, band.bottom() - spacing);
+        if (y < top + golfart::CREST_HEIGHT) {
+          ++crestInk;
+        } else {
+          ++sceneInk;
+        }
+      });
+      EXPECT_GT(crestInk, 0);
+      EXPECT_EQ(sceneInk > 0, full);
+    }
+  }
+}
+
+TEST(GolfHomePrint, TournamentCaptionAdaptsWithoutOverlappingTheArtwork) {
+  const golfseason::Edition sunday{golfseason::Major::Masters, 2027, 4, 8, -3};
+  const auto portrait = golfart::layout(sunday, {12, 264, 440, 400}, 10, 32, 26);
+  EXPECT_EQ(portrait.print.data, golfart::WEEK_PRINTS[0]);
+  EXPECT_EQ(portrait.print.height, golfart::HEIGHT);
+  const auto landscape = golfart::layout(sunday, {12, 264, 740, 155}, 10, 32, 26);
+  EXPECT_EQ(landscape.print.height, golfart::CREST_HEIGHT);
+  const auto rotation = golfart::layout({golfseason::Major::Masters}, {12, 264, 440, 300}, 10, 32, 26);
+  EXPECT_EQ(rotation.print.data, golfart::PRINTS[0]);
+  EXPECT_TRUE(rotation.title.empty());
+  EXPECT_TRUE(rotation.timing.empty());
+  for (int16_t height = 0; height <= 420; ++height) {
+    const fui::Rect band{12, 264, 440, height};
+    const auto layout = golfart::layout(sunday, band, 10, 32, 26);
+    if (layout.print) EXPECT_TRUE(inside(band, layout.illustration));
+    if (layout.title.empty()) continue;
+    EXPECT_TRUE(inside(band, layout.title));
+    EXPECT_TRUE(inside(band, layout.timing));
+    EXPECT_FALSE(overlaps(layout.illustration, layout.title));
+    EXPECT_FALSE(overlaps(layout.title, layout.timing));
+    EXPECT_LE(layout.timing.bottom(), band.bottom() - 10);
+  }
+}
+
+TEST(GolfClubhouse, HeroResumeAndReaderToolsUseDisjointTouchTargets) {
+  for (const auto screen : {fui::Rect{0, 0, 480, 800}, fui::Rect{0, 0, 800, 480}}) {
+    for (const auto bezel : {fui::Insets{}, BEZEL, fui::Insets{11, 13, 7, 9}}) {
+      const auto safe = golfui::inset(screen, bezel);
+      for (const int header : {40, 56, 64}) {
+        for (bool resume : {false, true}) {
+          const auto layout = golfui::clubhouseLayout(safe, header, resume);
+          EXPECT_GE(layout.hero.y, std::max(44, header));
+          EXPECT_TRUE(inside(layout.hero, layout.print));
+          EXPECT_TRUE(inside(layout.hero, layout.action));
+          EXPECT_FALSE(overlaps(layout.print, layout.action));
+          EXPECT_EQ(layout.resume.empty(), !resume);
+          const auto art = golfart::forBand(0, layout.print, 2, true);
+          EXPECT_EQ(art.height, golfart::HEIGHT);
+          EXPECT_EQ(art.data, golfart::WEEK_PRINTS[0]);
+          for (bool extra : {false, true}) {
+            fui::InteractionBuffer<7> targets;
+            targets.beginPublishCycle();
+            const auto add = [&](fui::Rect rect) {
+              EXPECT_TRUE(inside(safe, rect));
+              EXPECT_GE(rect.height, 44);
+              EXPECT_GE(rect.width, 44);
+              for (size_t i = 0; i < targets.count(); ++i) EXPECT_FALSE(overlaps(rect, targets.data()[i].rect));
+              EXPECT_TRUE(targets.addInteraction({rect, 1, static_cast<int16_t>(targets.count()), fui::InputTouch}));
+            };
+            add(layout.hero);
+            if (resume) add(layout.resume);
+            for (int index = 0; index < (extra ? 5 : 4); ++index) {
+              const auto tile = golfui::clubhouseTool(layout.grid, extra, index);
+              EXPECT_GE(tile.height, 32 + 6 + 29);
+              add(tile);
+            }
+            targets.publish();
+            const auto tap = [&](int16_t x, int16_t y) {
+              fui::InputSnapshot input{};
+              input.touchReleased = true;
+              input.touchX = x;
+              input.touchY = y;
+              return targets.routePublished(input);
+            };
+            EXPECT_FALSE(tap(layout.hero.x, 43));
+            EXPECT_FALSE(tap(layout.hero.x, layout.hero.bottom()));
+            for (size_t i = 0; i < targets.publishedCount(); ++i) {
+              const auto rect = targets.publishedData()[i].rect;
+              const auto first = tap(rect.x, rect.y);
+              const auto last = tap(rect.right() - 1, rect.bottom() - 1);
+              ASSERT_TRUE(first);
+              ASSERT_TRUE(last);
+              EXPECT_EQ(first.value, i);
+              EXPECT_EQ(last.value, i);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+TEST(GolfClubhouse, DashboardKeepsTheCrestAndCountdownWithoutRepeatingThePrint) {
+  const golfseason::Edition sunday{golfseason::Major::Masters, 2027, 4, 8, -3};
+  const auto layout = golfart::layout(sunday, {12, 264, 440, 400}, 10, 32, 26, true);
+  EXPECT_EQ(layout.print.data, golfart::WEEK_PRINTS[0]);
+  EXPECT_EQ(layout.print.height, golfart::CREST_HEIGHT);
+  EXPECT_FALSE(layout.title.empty());
+  EXPECT_FALSE(layout.timing.empty());
+}
+
+TEST(GolfClubhouse, DashboardFitsQuoteAndAuthorAboveCountdownWithResume) {
+  const golfseason::Edition masters{golfseason::Major::Masters, 2027, 4, 8, 10};
+  for (const bool landscape : {false, true}) {
+    const fui::Rect band = landscape ? fui::Rect{334, 207, 457, 186} : fui::Rect{7, 348, 466, 340};
+    const int gap = landscape ? 4 : 16;
+    const int quoteHeight = landscape ? 4 * 24 + gap + 24 : 4 * 29 + gap + 2 * 24;
+    const auto bands = golfart::dashboardBands(band, gap, 29 + 24, quoteHeight);
+    ASSERT_GE(bands.quote.height, quoteHeight);
+    EXPECT_TRUE(inside(band, bands.quote));
+    EXPECT_TRUE(inside(band, bands.season));
+    EXPECT_LE(bands.quote.bottom(), bands.season.y);
+    const auto layout = golfart::layout(masters, bands.season, gap, 29, 24, true);
+    EXPECT_FALSE(layout.title.empty());
+    EXPECT_FALSE(layout.timing.empty());
+    EXPECT_TRUE(inside(bands.season, layout.timing));
+    if (!landscape) EXPECT_EQ(layout.print.height, golfart::CREST_HEIGHT);
+  }
+}
+
+TEST(GolfClubhouse, MissingQuoteAndShortBandsPreserveSeasonAndRotateOmitsDates) {
+  const fui::Rect band{12, 240, 440, 140};
+  for (const int quoteHeight : {0, 120}) {
+    const auto bands = golfart::dashboardBands(band, 10, 53, quoteHeight);
+    EXPECT_TRUE(bands.quote.empty());
+    EXPECT_EQ(bands.season.height, band.height);
+  }
+  const auto rotation = golfart::dashboardBands(band, 10, 0, 65);
+  EXPECT_GE(rotation.quote.height, 65);
+  const auto layout = golfart::layout({golfseason::Major::Open}, rotation.season, 10, 29, 24, true);
+  EXPECT_EQ(layout.print.height, golfart::CREST_HEIGHT);
+  EXPECT_TRUE(layout.timing.empty());
+}
+
+TEST(GolfMajorsLayout, PreservesTheScoreLineWhenTheCourseDoesNotFit) {
+  for (const auto body : {fui::Rect{10, 110, 460, 588}, fui::Rect{18, 107, 764, 288}}) {
+    for (uint8_t i = 0; i < 4; ++i) {
+      const auto row = golfui::evenRow(body, 4, i);
+      const auto layout = golfui::majorRow(row, 8, 32, 26, true);
+      EXPECT_TRUE(inside(row, layout.seal));
+      EXPECT_TRUE(inside(row, layout.title));
+      EXPECT_TRUE(inside(row, layout.detail));
+      EXPECT_FALSE(overlaps(layout.seal, layout.title));
+      EXPECT_FALSE(overlaps(layout.seal, layout.detail));
+      EXPECT_FALSE(overlaps(layout.title, layout.detail));
+      EXPECT_EQ(layout.course.empty(), body.width > body.height);
+      EXPECT_FALSE(overlaps(layout.title, layout.course));
+      EXPECT_FALSE(overlaps(layout.course, layout.detail));
+      EXPECT_TRUE(golfui::majorRow(row, 8, 32, 26, false).course.empty());
+    }
+  }
 }
 
 void expectOrderedInside(const fui::Rect safe, const fui::Rect* rects, const size_t count) {

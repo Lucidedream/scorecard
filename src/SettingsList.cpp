@@ -3,6 +3,10 @@
 #include <array>
 #include <utility>
 
+#if defined(CROSSPOINT_GOLF) && FREEINK_DEVICE_X4PRO
+#include "activities/golf/GolfStrings.h"
+#endif
+
 void forEachBaseSetting(SettingVisitor visit, void* context) {
   // Load and save walk this list, so every condition here must be fixed before
   // settings load. Runtime probes belong in getSettingsList().
@@ -51,6 +55,10 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                          "refreshFrequency", StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Enum(StrId::STR_UI_THEME, &CrossPointSettings::uiTheme, homeThemeValues(), "uiTheme",
                          StrId::STR_CAT_DISPLAY));
+#if defined(CROSSPOINT_GOLF) && FREEINK_DEVICE_X4PRO
+  emit(SettingInfo::StaticEnum(StrId::STR_GOLF_ARTWORK, &CrossPointSettings::golfMajorTheme, golfseason::THEME_LABELS,
+                               "golfMajorTheme", StrId::STR_CAT_DISPLAY));
+#endif
   if (!BoardConfig::hasTouch())
     emit(SettingInfo::Toggle(StrId::STR_SUNLIGHT_FADING_FIX, &CrossPointSettings::fadingFix, "fadingFix",
                              StrId::STR_CAT_DISPLAY));

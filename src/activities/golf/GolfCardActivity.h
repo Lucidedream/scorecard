@@ -4,6 +4,9 @@
 #include "activities/Activity.h"
 #include "components/UiAppHost.h"
 #include "golf/GolfRound.h"
+#if FREEINK_DEVICE_X4PRO
+#include "GolfStamp.h"
+#endif
 
 class GolfCardActivity final : public Activity, protected UiAppHost {
  public:
@@ -18,6 +21,9 @@ class GolfCardActivity final : public Activity, protected UiAppHost {
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;
+#if FREEINK_DEVICE_X4PRO
+  void setImprint(const char* filename, uint8_t slot);
+#endif
 
  private:
   static constexpr freeink::ui::ActionId ACTION_TAB = 1;
@@ -25,6 +31,9 @@ class GolfCardActivity final : public Activity, protected UiAppHost {
   // GolfRound is 922 bytes. Activities are heap-owned, so the live/archive snapshot
   // stays here rather than consuming the embedded activity task stack.
   GolfRound round{};
+#if FREEINK_DEVICE_X4PRO
+  golfart::Imprint imprint{};
+#endif
   freeink::ui::TabItem segmentTabs[2]{};
   freeink::ui::TabBarProps tabProps{};
   freeink::ui::ButtonProps pillProps{};

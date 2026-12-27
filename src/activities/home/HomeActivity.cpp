@@ -28,11 +28,22 @@
 
 #if CROSSPOINT_GOLF
 #include "activities/golf/GolfNavigation.h"
+#if FREEINK_DEVICE_X4PRO
+#include "activities/golf/GolfClubhouse.h"
+
+namespace {
+// Home is the sole root. Its exit releases the host before the next root enters.
+std::unique_ptr<GolfClubhouse> clubhouse;
+int firstReaderTool() { return clubhouse ? clubhouse->firstTool() : 1; }
+}  // namespace
+#else
+constexpr int firstReaderTool() { return 1; }
+#endif
 #endif
 
 int HomeActivity::getMenuItemCount() const {
 #if CROSSPOINT_GOLF
-  int count = 5;  // Scorecard, File Browser, Library, File transfer, Settings
+  int count = firstReaderTool() + 4;
 #else
   int count = 4;  // File Browser, Library, File transfer, Settings
   if (!recentBooks.empty()) {
@@ -260,8 +271,19 @@ void HomeActivity::onEnter() {
   }
 
 #if CROSSPOINT_GOLF
-  // Scorecard owns selector 0; targeted entries map directly to the following menu rows.
-  selectorIndex = initialMenuItem == HomeMenuItem::NONE ? 0 : 1 + menuItemToIndex(initialMenuItem, hasLibrarySlot());
+#if FREEINK_DEVICE_X4PRO
+  auto home = makeUniqueNoThrow<GolfClubhouse>(renderer);
+  if (home) {
+    home->begin(hasPlugins, hasOpdsServers);
+    RenderLock lock(*this);
+    clubhouse = std::move(home);
+  } else {
+    LOG_ERR("HOME", "OOM: Clubhouse (%u bytes); using list", static_cast<unsigned>(sizeof(GolfClubhouse)));
+  }
+#endif
+  selectorIndex = initialMenuItem == HomeMenuItem::NONE
+                      ? 0
+                      : firstReaderTool() + menuItemToIndex(initialMenuItem, hasLibrarySlot());
 #else
   const auto base = static_cast<int>(recentBooks.size());
   selectorIndex = initialMenuItem == HomeMenuItem::NONE ? 0 : base + menuItemToIndex(initialMenuItem, hasLibrarySlot());
@@ -274,6 +296,9 @@ void HomeActivity::onEnter() {
 void HomeActivity::onExit() {
   Activity::onExit();
 
+#if CROSSPOINT_GOLF && FREEINK_DEVICE_X4PRO
+  clubhouse.reset();
+#endif
   coverGridUi.reset();
 
   // Free the stored cover buffer if any
@@ -327,7 +352,17 @@ void HomeActivity::loop() {
       openGolfHome(activityManager, renderer, mappedInput);
       return;
     }
-    const int menuIndex = selectorIndex - 1;
+#if FREEINK_DEVICE_X4PRO
+    if (selectorIndex < firstReaderTool()) {
+      const auto entry = golfReadHomeEntry();
+      if (entry.showResume && !entry.resumeEdit)
+        openGolfScoring(activityManager, renderer, mappedInput);
+      else
+        openGolfHome(activityManager, renderer, mappedInput);
+      return;
+    }
+#endif
+    const int menuIndex = selectorIndex - firstReaderTool();
 #else
     const int upstreamSelector = selectorIndex;
     if (upstreamSelector < recentBooks.size()) {
@@ -392,6 +427,19 @@ void HomeActivity::loop() {
   }
 
 #if CROSSPOINT_GOLF
+#if FREEINK_DEVICE_X4PRO
+  if (clubhouse) {
+    if (clubhouse->refreshDate()) requestUpdate();
+    const int tapped = clubhouse->tapped(mappedInput);
+    if (tapped >= 0 && tapped < menuCount) {
+      selectorIndex = tapped;
+      activateSelection();
+    } else if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+      activateSelection();
+    }
+    return;
+  }
+#endif
   // The touch grid is the same contiguous list rendered from homeTopPadding.
   const int menuTop = metrics.homeTopPadding;
   const int renderedMenuCount = menuCount;
@@ -548,6 +596,16 @@ void HomeActivity::render(RenderLock&&) {
                  metrics.homeContinueReadingInMenu && !recentBooks.empty() ? recentBooks[0].title.c_str() : nullptr,
 #endif
                  nullptr, false);
+
+#if CROSSPOINT_GOLF && FREEINK_DEVICE_X4PRO
+  if (clubhouse) {
+    clubhouse->paint(selectorIndex);
+    renderer.displayBuffer(cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH
+                                                                   : HalDisplay::FAST_REFRESH);
+    firstRenderDone = true;
+    return;
+  }
+#endif
 
 #if !CROSSPOINT_GOLF
   // Record the tile rect so storeCoverBuffer (called from the theme) knows

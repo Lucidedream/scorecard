@@ -5,6 +5,9 @@
 #include "golf/GolfHistory.h"
 #include "golf/GolfIndexMigrate.h"
 #include "golf/GolfQuotes.h"
+#if FREEINK_DEVICE_X4PRO
+#include "GolfMajorPrint.h"
+#endif
 
 class GolfHomeActivity final : public Activity, protected UiAppHost {
  public:
@@ -24,8 +27,14 @@ class GolfHomeActivity final : public Activity, protected UiAppHost {
   GolfIndexMigrator recovery{};
   char chunk[128]{};
   char detailLine[96]{};
+#if FREEINK_DEVICE_X4PRO
+  golfart::HomeSeason season{};
+  void drawSeason(UiScreen& screen, freeink::ui::Rect band, int spacing) const;
+#endif
   char quoteText[GOLF_QUOTE_TEXT_CAPACITY]{};
   char quoteAuthor[GOLF_QUOTE_AUTHOR_CAPACITY]{};
+  bool quotePresent = false;
+  bool quoteHasAuthor = false;
   Destination destinations[4]{};
   uint8_t destinationCount = 0;
   uint8_t selected = 0;
@@ -39,12 +48,11 @@ class GolfHomeActivity final : public Activity, protected UiAppHost {
   bool tipsError = false;
   uint8_t courseCount = 0;
   bool courseCountError = false;
-  bool quotePresent = false;
-  bool quoteHasAuthor = false;
 
   static void screenTrampoline(UiScreen& screen, void* user);
   static void actionTrampoline(const freeink::ui::ActionEvent& event, void* user);
   void buildScreen(UiScreen& screen);
+  void drawAmbient(UiScreen& screen, freeink::ui::Rect band, int spacing, bool compact) const;
   void scanIndexSummary();
   void scanCourseCount();
   void refreshDetail();
