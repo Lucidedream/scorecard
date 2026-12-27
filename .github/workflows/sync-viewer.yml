@@ -1,0 +1,80 @@
+name: Sync round viewer
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+concurrency: sync-round-viewer
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      revision: ${{ steps.source.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v6
+        id: source
+        with:
+          repository: Lucidedream/golf-dept
+          ref: main
+          persist-credentials: false
+      - run: make test-web
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: gh-pages
+          path: site
+      - uses: actions/checkout@v6
+        with:
+          repository: Lucidedream/golf-dept
+          ref: ${{ needs.verify.outputs.revision }}
+          path: source
+          persist-credentials: false
+          sparse-checkout: apps/web/r
+      - name: Publish the tested viewer only
+        working-directory: site
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ needs.verify.outputs.revision }}
+        run: |
+          set -euo pipefail
+          test "$(git -C ../source rev-parse HEAD)" = "$REVISION"
+          viewer=../source/apps/web/r
+          for file in index.html manifest.webmanifest sw.js; do
+            test -s "$viewer/$file"
+          done
+          rsync -r --delete "$viewer/" r/
+          git add -A -- r
+          tree=$(git write-tree)
+          test "$(git rev-parse "$tree:r")" = "$(git -C ../source rev-parse HEAD:apps/web/r)"
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m "Sync round viewer from Lucidedream/golf-dept@$REVISION"
+            git push origin HEAD:gh-pages
+          fi
+
+          # GITHUB_TOKEN pushes do not trigger branch-based Pages builds.
+          api="repos/$GITHUB_REPOSITORY/pages/builds"
+          head=$(git rev-parse HEAD)
+          latest=$(gh api "$api/latest" --jq '.commit + ":" + .status')
+          if [[ "$latest" == "$head:built" ]]; then exit 0; fi
+          gh api --method POST "$api" --silent
+          for attempt in {1..30}; do
+            sleep 10
+            latest=$(gh api "$api/latest" --jq '.commit + ":" + .status')
+            if [[ "$latest" == "$head:built" ]]; then exit 0; fi
+            if [[ "$latest" == "$head:errored" ]]; then break; fi
+          done
+          echo "::error::Pages did not publish $head. Latest build: $latest"
+          exit 1
